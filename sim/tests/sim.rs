@@ -63,6 +63,11 @@ fn axpy_is_correct_and_moves_only_the_constants() {
         w.check(&run.values).unwrap();
         assert_eq!(run.stats.value_hops, axpy::value_hops(&mesh));
         assert_eq!(run.stats.op_count(), 16 * mesh.cells() as u64);
+        // Each op reads its x; cell 0 also reads a and b, which it holds.
+        assert_eq!(
+            run.stats.resident_read_bits,
+            32 * (16 * mesh.cells() as u64 + 2 * 16)
+        );
     }
 }
 
@@ -86,6 +91,10 @@ fn layer_is_correct_and_matches_its_hop_count() {
         assert_eq!(run.stats.bit_hops, layer::bit_hops(&mesh, m, k, b));
         let macs = run.stats.ops[&Class::Mac8];
         assert_eq!(macs, (m * k * b) as u64);
+        // Every MAC reads its weight; the top row also reads the
+        // activations it holds, once per row of its weight block.
+        let top_row_reads = (k * b * (m / mesh.h as usize)) as u64;
+        assert_eq!(run.stats.resident_read_bits, 8 * (macs + top_row_reads));
     }
     // The formula used for large blocks agrees with the counts on a square mesh.
     let (p, t) = (4u64, 8u64);

@@ -48,6 +48,11 @@ pub struct Stats {
     pub max_queue: usize,
     /// Most input data any one cell holds at the start, in bits.
     pub max_resident_bits: u64,
+    /// Bits of resident data (inputs held by the firing cell itself) read
+    /// by operations, one read per use. Values arriving as tokens from
+    /// other nodes are not counted here: they belong to the dataflow
+    /// trigger, which is not modelled yet.
+    pub resident_read_bits: u64,
     /// Cells that hold or compute at least one node.
     pub busy_cells: u64,
     pub links: u64,
@@ -299,6 +304,13 @@ impl Sim<'_> {
             .entry(node.class.expect("operations have a class"))
             .or_default() += 1;
         self.fired += 1;
+        let (ins, k) = node.op.inputs();
+        for &x in &ins[..k] {
+            let src = &self.g.nodes[x as usize];
+            if matches!(src.op, Op::Input(_)) && src.cell == node.cell {
+                self.stats.resident_read_bits += src.bits as u64;
+            }
+        }
         self.emit(id, node.cell)
     }
 

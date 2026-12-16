@@ -135,7 +135,7 @@ itu adalah asumsi.
 
 | Hal | Status | Akibat |
 | --- | --- | --- |
-| Energi baca SRAM lokal | **Tidak dihitung.** ASAP7 terbuka tidak punya model dayanya | Setiap MAC membaca satu bobot. Bila baca SRAM semahal MAC, energi AI kira-kira dua kali lipat dan porsi komunikasi justru turun. Ini sekarang angka tak diketahui yang terbesar |
+| Energi baca SRAM lokal | Tidak dihitung di tabel dokumen ini. Sekarang dihitung dengan CACTI; lihat `docs/energi-sram.md` | Baca bobot menambah sekitar 13% energi lapisan AI; porsi komunikasi turun sedikit (1,3% → 1,1% pada 16 KiB) |
 | Energi pemicu *dataflow* (tabel token yang menunggu) | **Tidak dihitung** | Mesin *dataflow* nyata membayar pencocokan token per operasi; ini perlu diukur di RTL tahap 3 |
 | Penempatan | Ditulis tangan, mendekati ideal | Kompiler nyata bisa lebih buruk |
 | Antrean *router* | Tak terbatas; terdalam 4.096 nilai (FFT 4×4) | Energi tidak berubah; siklus bisa lebih lama dengan kendali aliran nyata |
