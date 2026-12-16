@@ -1,0 +1,8 @@
+[package]
+name = "lautan-sim"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Cell-level simulator of lautan sel: hops per operation for placed dataflow graphs"
+
+[dependencies]

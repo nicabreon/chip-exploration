@@ -21,6 +21,7 @@
 | --- | --- |
 | yosys (yowasp), yosys-abc, iverilog 12 | `~/.local/opt/eda` (shared with AZK silicon) |
 | ASAP7 RVT TT Liberty | `~/.local/share/pdk/asap7` |
+| Rust (cargo, clippy, rustfmt) | `~/.cargo/bin`; the simulator has no external crates |
 | Vivado 2026.2 | Windows, `C:\AMDDesignTools\2026.2` (stage 4) |
 
 ## Commands
@@ -28,3 +29,5 @@
 | Command | What it does |
 | --- | --- |
 | `tools/measure-energy.sh` | synthesise the router and the arithmetic units onto ASAP7, simulate the gate-level netlist with random data, and report energy per hop and per operation |
+| `tools/measure-sim.sh` | run the cell simulator over the four workloads and mesh sizes; report hops per operation and the share of energy spent on communication |
+| in `sim/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --release` | checks before every commit that touches `sim/` |
