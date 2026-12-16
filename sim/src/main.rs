@@ -24,10 +24,29 @@ fn main() {
         wire_um: env_f64("WIRE_UM", 100.0),
         sram_scale: env_f64("SRAM_SCALE", energy::SRAM_SCALE),
     };
-    match std::env::args().nth(1).as_deref() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
         None | Some("sweep") => sweep(&model),
+        Some("rtl-layer") if args.len() == 7 => {
+            let num = |i: usize| -> usize { args[i].parse().expect("a number") };
+            let img =
+                lautan_sim::rtl::layer_image(num(2) as u32, num(3), num(4), num(5), num(6) as u64);
+            img.write(std::path::Path::new(&args[1]))
+                .expect("cannot write the image");
+            println!(
+                "{} config writes, {} injected flits, {} outputs, {} link flits, {} MACs, {} simulator cycles",
+                img.cfg.len(),
+                img.inject.len(),
+                img.expect.len(),
+                img.link_flits,
+                img.macs,
+                img.sim_cycles
+            );
+        }
         Some(_) => {
-            eprintln!("usage: lautan-sim [sweep]   (env: WIRE_UM, SRAM_SCALE)");
+            eprintln!(
+                "usage: lautan-sim [sweep]                              (env: WIRE_UM, SRAM_SCALE)\n       lautan-sim rtl-layer DIR P TM TK BATCH SEED   images for tb/tb_mesh.v"
+            );
             std::process::exit(2);
         }
     }

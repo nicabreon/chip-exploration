@@ -22,6 +22,9 @@ Energy model (what a power tool does in averaged mode, without parasitics):
              pin with its own internal_power (a flip-flop clock) costs that
   leakage    the cell's state-independent leakage times the cycle time
 
+Clock energy (clock_pins_fj) covers the clk net, the gated clocks out of
+integrated clock gates and the gates' own internal energy.
+
 Not modelled: glitches (the simulation has zero delay), the clock tree, wire
 parasitics beyond WIRE_FF, and the 'when' conditions of internal power.
 Liberty units assumed: capacitance fF, voltage V, so energy is fJ; leakage pW.
@@ -137,17 +140,21 @@ def extract(out, libs):
                         if t:
                             entry[kind] = table(t[0])
                     power.append(entry)
+                roles = [k for k, v in p.attrs.items()
+                         if k.startswith("clock_gate_") and v == "true"]
                 pins[p.args[0]] = {
                     "dir": p.attrs.get("direction", ""),
                     "cap": float(p.attrs.get("capacitance", 0.0)),
                     "function": p.attrs.get("function"),
                     "power": power,
+                    "cg_role": roles[0] if roles else None,
                 }
             ffs = [{"state": f.args[0], "inv": f.args[1] if len(f.args) > 1 else None,
                     "clock": f.attrs.get("clocked_on"), "next": f.attrs.get("next_state")}
                    for f in c.sub("ff")]
             cells[name] = {"area": float(c.attrs.get("area", 0.0)), "leak_pw": leak,
-                           "pins": pins, "ff": ffs, "latch": bool(c.sub("latch"))}
+                           "pins": pins, "ff": ffs, "latch": bool(c.sub("latch")),
+                           "icg": c.attrs.get("clock_gating_integrated_cell")}
     json.dump(cells, open(out, "w"))
     print(f"{len(cells)} cells")
 
@@ -189,13 +196,16 @@ def models(cells_json, net_json, out):
              "`timescale 1ns / 1ps"]
     for name in used_cells(net):
         c = cells[name]
-        if c["latch"]:
-            sys.exit(f"{name}: latches are not modelled")
         pins = c["pins"]
         ports = [p for p in pins if pins[p]["dir"] in ("input", "output")]
         lines.append(f"module {name} ({', '.join(ports)});")
         for p in ports:
             lines.append(f"  {pins[p]['dir']} {p};")
+        if c.get("icg"):
+            lines += icg_model(name, c)
+            continue
+        if c["latch"]:
+            sys.exit(f"{name}: latches are not modelled")
         for i, ff in enumerate(c["ff"]):
             lines.append(f"  reg {ff['state']} = 1'b0;")
             if ff["inv"]:
@@ -207,6 +217,21 @@ def models(cells_json, net_json, out):
                 lines.append(f"  assign {p} = {vexpr(pins[p]['function'])};")
         lines.append("endmodule")
     open(out, "w").write("\n".join(lines) + "\n")
+
+
+def icg_model(name, c):
+    """An integrated clock gate of the latch_posedge(_precontrol) kind: a latch
+    open while the clock is low holds enable | test enable, and the gated clock
+    is the clock AND the latch."""
+    if not c["icg"].startswith("latch_posedge"):
+        sys.exit(f"{name}: clock gate kind {c['icg']} is not modelled")
+    role = {p["cg_role"]: n for n, p in c["pins"].items() if p["cg_role"]}
+    clk, en, out = role["clock_gate_clock_pin"], role["clock_gate_enable_pin"], role["clock_gate_out_pin"]
+    test = role.get("clock_gate_test_pin")
+    return ["  reg IQ = 1'b0;",
+            f"  always @* if (!{clk}) IQ = {en}{' | ' + test if test else ''};",
+            f"  assign {out} = {clk} & IQ;",
+            "endmodule"]
 
 
 # --- Energy ---------------------------------------------------------------
@@ -324,8 +349,15 @@ def energy(cells_json, net_json, vcd, cycles, ops, ports):
                 else:
                     sinks[bit].append((c["type"], pin))
 
+    # The clock: the clk port and the gated clocks out of clock gates. The
+    # clock gates' own internal energy counts as clock energy too.
     clock_bits = {b for n, nn in top["netnames"].items() if n == "clk" for b in nn["bits"]}
-    e_sw = e_int = e_clock = e_ff = 0.0
+    clock_bits |= {b for b, (ct, _) in driver.items() if cells[ct].get("icg")}
+    e_sw = e_int = e_clock = e_ff = e_icg = 0.0
+    clk_port = {b for n, nn in top["netnames"].items() if n == "clk" for b in nn["bits"]}
+    ungated = sum(1 for c in top["cells"].values() if cells[c["type"]]["ff"]
+                  and any(b in clk_port
+                          for b in c["connections"].get(cells[c["type"]]["ff"][0]["clock"], [])))
     missing = 0
     for bit in set(sinks) | set(driver):
         t = bit_toggles.get(bit)
@@ -342,13 +374,18 @@ def energy(cells_json, net_json, vcd, cycles, ops, ports):
             e_int += e_pin
             if bit in clock_bits:
                 e += e_pin
+                if cells[ct].get("icg"):
+                    e_icg += e_pin
             elif cells[ct]["ff"]:
                 e_ff += e_pin
         if bit in driver:
             ct, p = driver[bit]
             e_pin = t * pin_energy(cells[ct]["pins"][p], load)
             e_int += e_pin
-            if cells[ct]["ff"]:
+            if cells[ct].get("icg"):
+                e_clock += e_pin
+                e_icg += e_pin
+            elif cells[ct]["ff"]:
                 e_ff += e_pin
         if bit in clock_bits:
             e_clock += e
@@ -367,6 +404,11 @@ def energy(cells_json, net_json, vcd, cycles, ops, ports):
         # rest is the logic between the registers and the nets it drives
         "registers_fj": round((e_clock + e_ff) / cycles / ops, 2),
         "flip_flops": sum(1 for c in top["cells"].values() if cells[c["type"]]["ff"]),
+        "clock_gates": sum(1 for c in top["cells"].values() if cells[c["type"]].get("icg")),
+        # internal energy of the clock gates themselves (part of clock_pins_fj)
+        "clock_gates_fj": round(e_icg / cycles / ops, 2),
+        # flip-flops clocked straight from clk, not through a clock gate
+        "ungated_flip_flops": ungated,
         "nets_without_toggles": missing,
     }
     for p in ports:

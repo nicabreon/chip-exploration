@@ -20,7 +20,7 @@ ada *remote*).
 | 1 | Energi satu lompatan antar sel dibanding satu operasi hitung | Selesai: satu lompatan 100 µm ≈ 1,15× penjumlahan 32 bit, 1,3× MAC INT8 (`docs/energi-lompatan.md`) |
 | 2 | Simulator sel dalam Rust, empat pekerjaan uji | Selesai: komunikasi AI ≤ 25% mulai blok bobot 8×8 per sel (≈1% pada 16 KiB); FFT selebar *wafer* didominasi komunikasi (`docs/simulasi-sel.md`) |
 | 2b | Energi baca SRAM lokal (CACTI 22 nm, diskala ke 7 nm) | Selesai: baca bobot lebar ≈ 13% energi AI; lompatan ≈ 1,3–2,2× baca 32 bit lokal; bocoran pada suhu tinggi jadi risiko terbesar (`docs/energi-sram.md`) |
-| 3 | RTL satu sel, dibandingkan dengan simulator | Belum |
+| 3 | RTL satu sel, dibandingkan dengan simulator | Selesai: mesh RTL sampai 8×8 memberi hasil dan lalu lintas persis simulator; lompatan 135–184 fJ, MAC dengan pengendali 878 fJ (4× MAC telanjang); *clock gate* blok wajib (sel diam 391 → 4,7 fJ/siklus); Artix-7 muat ≈ 67 sel, 66,6 MHz (`docs/sel-rtl.md`) |
 | 4 | Nexys Video (Artix-7 XC7A200T): mesh sel di FPGA | Belum |
 | 5 | Kernel penata ruang mini | Belum |
 

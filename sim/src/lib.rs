@@ -11,4 +11,5 @@ pub mod engine;
 pub mod graph;
 pub mod mesh;
 pub mod rng;
+pub mod rtl;
 pub mod workloads;

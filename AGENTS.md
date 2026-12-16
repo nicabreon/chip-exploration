@@ -12,6 +12,8 @@
   create one or push anywhere without the owner's word.
 - **Licence:** not decided. No SPDX headers until the owner decides.
 - **`target/` is never committed.**
+- **Verilog:** `cell` is a reserved word (Verilog configurations); the cell
+  module is `cell_top`.
 - **Separate from AZK silicon:** do not copy files from `~/azk-silicon`; write
   fresh ones here.
 
@@ -23,7 +25,8 @@
 | ASAP7 RVT TT Liberty | `~/.local/share/pdk/asap7` |
 | Rust (cargo, clippy, rustfmt) | `~/.cargo/bin`; the simulator has no external crates |
 | CACTI 7 (commit `1ffd8df`) | `~/.local/src/cacti`, built with `make`; not in the repository (its licence forbids selling it) |
-| Vivado 2026.2 | Windows, `C:\AMDDesignTools\2026.2` (stage 4) |
+| Vivado 2026.2 | Windows, `C:\AMDDesignTools\2026.2`; run from WSL by `tools/fpga-cell.sh` (sources are copied to `%TEMP%`, because Vivado on Windows does not read `\\wsl.localhost` paths reliably) |
+| Nexys Video (XC7A200T-1SBG484C) | connected to the Windows machine; the owner allows its use for development. Its pin constraints (Digilent `Nexys-Video-Master.xdc`) are not here yet: ask the owner before downloading them |
 
 ## Commands
 
@@ -32,4 +35,7 @@
 | `tools/measure-energy.sh` | synthesise the router and the arithmetic units onto ASAP7, simulate the gate-level netlist with random data, and report energy per hop and per operation |
 | `tools/measure-sram.sh` | read energy, access time, area and leakage of a cell's local SRAM from CACTI 7 over sizes, read widths, nodes and transistor types |
 | `tools/measure-sim.sh` | run the cell simulator over the four workloads and mesh sizes; report hops per operation and the share of energy spent on communication |
-| in `sim/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --release` | checks before every commit that touches `sim/` |
+| `tools/test-cell.sh` | run the AI layer on the RTL mesh (`rtl/cell`) from 2×2 to 8×8 and check every output, the link crossings and the MAC count against the simulator |
+| `tools/measure-cell.sh` | synthesise the cell's router and task engine onto ASAP7 in three clocking variants (none, register-group gates, plus block sleep gate) and report energy per hop, per MAC and per idle cycle |
+| `tools/fpga-cell.sh` | Vivado batch run for the Artix-7: one cell placed and routed (utilization, Fmax), and a mesh synthesised for utilization |
+| in `sim/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --release` | checks before every commit that touches `sim/`; `tools/test-cell.sh` too before every commit that touches `rtl/cell` or `sim/src/rtl.rs` |

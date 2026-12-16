@@ -131,3 +131,46 @@ fn runs_are_deterministic() {
     assert_eq!(a.stats, b.stats);
     assert_eq!(a.values, b.values);
 }
+
+#[test]
+fn rtl_image_packs_tasks_and_flits_as_the_cell_reads_them() {
+    use lautan_sim::rtl::{flit, layer_image, Task, K_MACV};
+    let t = Task {
+        kind: K_MACV,
+        n: 4,
+        lanes: 4,
+        acc_base: 8,
+        count: 4,
+        next: Some(9),
+        sram_base: 0x123,
+        dx: 3,
+        dy: 2,
+        dtask: 15,
+        mcast: true,
+        clear: true,
+    };
+    let [w0, w1] = t.words();
+    assert_eq!(w0 & 3, 1);
+    assert_eq!(w0 >> 2 & 31, 4);
+    assert_eq!(w0 >> 7 & 7, 4);
+    assert_eq!(w0 >> 10 & 15, 8);
+    assert_eq!(w0 >> 14 & 0xfff, 4);
+    assert_eq!(w0 >> 26 & 15, 9);
+    assert_eq!(w0 >> 30 & 1, 1);
+    assert_eq!(w1, 0x123 | 3 << 14 | 2 << 19 | 15 << 24 | 1 << 28 | 1 << 29);
+    assert_eq!(
+        flit(0xdead_beef, 5, 3, 2, true),
+        0xdead_beef | 5 << 32 | 3 << 36 | 2 << 41 | 1 << 46
+    );
+
+    // 4 x 4 mesh, 4 x 16 blocks, batch 4: every cell holds 64 weight bytes
+    // (16 words) and the tasks MACV x4, ADDV x4 (not in column 3), SEND x4.
+    let img = layer_image(4, 4, 16, 4, 12);
+    let words = 16 * 16;
+    let tasks = 16 * 8 + 4 * 3 * 4;
+    assert_eq!(img.cfg.len(), words + 2 * tasks);
+    assert_eq!(img.inject.len(), 4 * 4 * 4);
+    assert_eq!(img.expect.len(), 16 * 4);
+    assert_eq!(img.macs, 16 * 64 * 4);
+    assert!(img.expect.iter().all(|&(cell, _, _, _)| cell % 4 == 0));
+}
