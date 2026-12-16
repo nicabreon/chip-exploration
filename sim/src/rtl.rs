@@ -1,6 +1,10 @@
-//! Images for the RTL cell (rtl/cell, cell v0): the AI layer of
+//! Images for the RTL cell (rtl/cell, cell v0.2): the AI layer of
 //! `workloads::layer`, mapped onto the cell's tasks, with the outputs and
 //! link crossings the simulator expects.
+//!
+//! A program is made for its own p x p region with origin (0, 0)
+//! (`layer_program`); `Image::place` moves it to any region of a mesh and
+//! gives it a region tag, as the kernel does when it loads a program.
 //!
 //! Mapping on a p x p mesh, blocks of tm x tk weights per cell, batch b:
 //! - MACV task `j` (j < batch): one token per 4 activations of batch column
@@ -22,6 +26,20 @@ pub const K_MACV: u32 = 1;
 pub const K_ADDV: u32 = 2;
 pub const K_SEND: u32 = 3;
 pub const HOST_TASK: u32 = 15;
+
+/// Flit width of cell v0.2.
+pub const FW: u32 = 51;
+/// Configuration addresses (cell_top.v): SRAM words, and the control
+/// registers only the kernel writes.
+pub const SRAM: u32 = 0x1000;
+pub const CTRL_TAG: u32 = 0x20;
+pub const CTRL_BUDGET: u32 = 0x21;
+pub const CTRL_SCRUB: u32 = 0x22;
+/// Budget word: limit the cell to `macs` multiply-accumulates.
+pub fn budget(macs: u32) -> u32 {
+    assert!(macs < 1 << 24);
+    1 << 31 | macs
+}
 
 /// One task of the cell's task table, as cell_engine.v reads it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -65,12 +83,32 @@ impl Task {
     }
 }
 
-/// A flit as cell_router.v reads it.
-pub fn flit(data: u32, task: u32, dx: u32, dy: u32, mcast: bool) -> u64 {
-    data as u64 | (task as u64) << 32 | (dx as u64) << 36 | (dy as u64) << 41 | (mcast as u64) << 46
+/// A flit as cell_router.v reads it; `tag` is the region it belongs to.
+pub fn flit(data: u32, task: u32, dx: u32, dy: u32, mcast: bool, tag: u32) -> u64 {
+    assert!(task < 16 && dx < 32 && dy < 32 && tag < 16);
+    data as u64
+        | (task as u64) << 32
+        | (dx as u64) << 36
+        | (dy as u64) << 41
+        | (mcast as u64) << 46
+        | (tag as u64) << 47
 }
 
+/// The fields of a flit: (data, task, dx, dy, mcast, tag).
+pub fn unflit(f: u64) -> (u32, u32, u32, u32, bool, u32) {
+    (
+        f as u32,
+        (f >> 32) as u32 & 15,
+        (f >> 36) as u32 & 31,
+        (f >> 41) as u32 & 31,
+        f >> 46 & 1 == 1,
+        (f >> 47) as u32 & 15,
+    )
+}
+
+#[derive(Clone, Debug)]
 pub struct Image {
+    /// Width and height of the mesh (of the region, for a program).
     pub p: u32,
     /// (cell, address, data) configuration writes.
     pub cfg: Vec<(u32, u32, u32)>,
@@ -84,7 +122,15 @@ pub struct Image {
     pub macs: u64,
 }
 
+/// The AI layer on a p x p mesh of its own, tag 1 on every cell (stage 3
+/// and 4 images).
 pub fn layer_image(p: u32, tm: usize, tk: usize, batch: usize, seed: u64) -> Image {
+    layer_program(p, tm, tk, batch, seed).place(p, 0, 0, 1)
+}
+
+/// The AI layer as a program for a p x p region at (0, 0): no tag writes,
+/// flits with tag 0. `Image::place` makes it runnable.
+pub fn layer_program(p: u32, tm: usize, tk: usize, batch: usize, seed: u64) -> Image {
     assert!(batch <= 4 && tm * batch <= 16 && tk.is_multiple_of(4) && tm <= 16);
     assert!(p <= 31, "coordinates are 5 bits");
     let mesh = Mesh::square(p);
@@ -120,7 +166,7 @@ pub fn layer_image(p: u32, tm: usize, tk: usize, batch: usize, seed: u64) -> Ima
             for (wi, chunk) in bytes.chunks(4).enumerate() {
                 let mut word = [0u8; 4];
                 word[..chunk.len()].copy_from_slice(chunk);
-                cfg.push((c, 0x1000 | wi as u32, u32::from_le_bytes(word)));
+                cfg.push((c, SRAM | wi as u32, u32::from_le_bytes(word)));
             }
             for b in 0..batch as u32 {
                 let send = 8 + b;
@@ -187,7 +233,7 @@ pub fn layer_image(p: u32, tm: usize, tk: usize, batch: usize, seed: u64) -> Ima
                     *byte = xv(x as usize * tk + 4 * q + l, b) as i8 as u8;
                 }
                 let data = u32::from_le_bytes(word);
-                inject.push((x, flit(data, b as u32, x, p - 1, true)));
+                inject.push((x, flit(data, b as u32, x, p - 1, true, 0)));
             }
         }
     }
@@ -219,6 +265,55 @@ pub fn layer_image(p: u32, tm: usize, tk: usize, batch: usize, seed: u64) -> Ima
 }
 
 impl Image {
+    /// This program, made for a p x p region at (0, 0), placed at (ox, oy)
+    /// of a `mesh` x `mesh` mesh as region `tag`: the kernel's loader.
+    /// - every cell of the region first gets its tag (CTRL_TAG);
+    /// - cells move by (ox, oy), and so do the destinations of the tasks
+    ///   that send to another cell;
+    /// - the host injects column x at the top of mesh column ox + x; the
+    ///   multicast runs down to the region's last row, and only the cells
+    ///   with the flit's tag take a copy, so a region below another one
+    ///   is fed through it. That costs oy more link crossings per flit.
+    pub fn place(&self, mesh: u32, ox: u32, oy: u32, tag: u32) -> Image {
+        let p = self.p;
+        assert!(ox + p <= mesh && oy + p <= mesh && mesh <= 31);
+        assert!((1..16).contains(&tag), "tag 0 is a free cell");
+        let at = |c: u32| (oy + c / p) * mesh + ox + c % p;
+        let mut cfg: Vec<(u32, u32, u32)> = (0..p * p).map(|c| (at(c), CTRL_TAG, tag)).collect();
+        for &(c, a, d) in &self.cfg {
+            let mut d = d;
+            // Word 1 of a task that sends to another cell.
+            if a < CTRL_TAG && a % 2 == 1 && (d >> 24) & 15 != HOST_TASK {
+                let (dx, dy) = ((d >> 14) & 31, (d >> 19) & 31);
+                assert!(dx < p && dy < p, "destination outside the region");
+                d = d & !(0x3ff << 14) | (dx + ox) << 14 | (dy + oy) << 19;
+            }
+            cfg.push((at(c), a, d));
+        }
+        let inject = self
+            .inject
+            .iter()
+            .map(|&(col, f)| {
+                let (data, task, dx, dy, mc, _) = unflit(f);
+                (ox + col, flit(data, task, dx + ox, dy + oy, mc, tag))
+            })
+            .collect::<Vec<_>>();
+        let expect = self
+            .expect
+            .iter()
+            .map(|&(c, t, i, v)| (at(c), t, i, v))
+            .collect();
+        Image {
+            p: mesh,
+            cfg,
+            link_flits: self.link_flits + oy as u64 * inject.len() as u64,
+            inject,
+            expect,
+            sim_cycles: self.sim_cycles,
+            macs: self.macs,
+        }
+    }
+
     /// Flits injected per column; the injections are grouped by column, in
     /// column order, with the same number for every column.
     pub fn inject_per_column(&self) -> usize {
@@ -257,7 +352,8 @@ impl Image {
         std::fs::write(dir.join("cfg.hex"), &s)?;
         s.clear();
         for &(c, f) in &self.inject {
-            writeln!(s, "{c:04x}{f:012x}").unwrap();
+            // column in bits 63..52, the 51-bit flit below
+            writeln!(s, "{c:03x}{f:013x}").unwrap();
         }
         std::fs::write(dir.join("inject.hex"), &s)?;
         s.clear();

@@ -202,10 +202,12 @@ Urut dari dampak terbesar:
    berbagi *dispatch*, penghitung, dan *clock* untuk 4 MAC. Ini tuas terbesar
    untuk angka 878 fJ (besarnya harus diukur).
 2. **Tabel konfigurasi bukan *flip-flop*.** 1.024 bit konfigurasi memakan sekitar
-   separuh *flip-flop* mesin. Bisa dipindah ke SRAM kecil atau *latch*.
+   separuh *flip-flop* mesin. Sudah dikerjakan di sel v0.1 (LUTRAM); lihat
+   `docs/kernel.md`.
 3. **Keluaran *router* menahan nilai.** Untuk lalu lintas jarang.
 4. **Register token di masukan mesin, MAC di DSP.** Untuk Fmax dan jumlah sel di
-   FPGA.
+   FPGA. Sudah dikerjakan di sel v0.1: Fmax 66,6 → 94,6 MHz, LUT −28%; lihat
+   `docs/kernel.md`.
 5. **Tahap 4:** mesh di Nexys Video. Sudah dikerjakan; lihat `docs/papan.md`.
    Di sana mesh 7×7 jadi (78% LUT, tetapi 97% *slice*), jadi perkiraan "≈ 67
    sel menurut LUT" di atas terlalu optimis.

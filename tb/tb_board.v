@@ -15,7 +15,7 @@ module tb;
 
     // UART receiver: sample in the middle of each bit.
     reg [8*200-1:0] line = 0;
-    integer nchars = 0, lines = 0, b;
+    integer nchars = 0, lines = 0, b, seen;
     reg [7:0] byte;
     always begin
         @(negedge tx);
@@ -42,11 +42,10 @@ module tb;
         wait (dut.runs >= `RUNS);
         wait (lines >= 1 && dut.runs >= `RUNS);
         @(posedge clk);
-        repeat (1) begin
-            // wait for one more full line so it reports these runs
-            b = lines;
-            wait (lines > b);
-        end
+        // Wait for two more lines, so the last one starts after these runs
+        // and reports them. (`seen`, not `b`: the receiver loops on b.)
+        seen = lines;
+        wait (lines > seen + 1);
         $display("BOARD %s runs=%0d fails=%0d led=%b", (dut.fails == 0) ? "PASS" : "FAIL",
                  dut.runs, dut.fails, led);
         $finish;

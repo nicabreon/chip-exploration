@@ -14,7 +14,7 @@
 // Every flit leaving is folded into a checksum; RTL and netlist must agree.
 `timescale 1ns / 1ps
 module tb;
-    localparam FW = 47;
+    localparam FW = 51;
     reg               clk = 1'b0, rst = 1'b1;
     reg  [4:0]        in_valid = 5'd0;
     reg  [5*FW-1:0]   in_flit = {5*FW{1'b0}};
@@ -30,7 +30,8 @@ module tb;
 `else
     cell_router #(.MY_X(1), .MY_Y(1), .FW(FW)) dut (
 `endif
-        .clk(clk), .rst(rst), .in_valid(in_valid), .in_flit(in_flit), .in_ready(in_ready),
+        .clk(clk), .rst(rst), .own(4'd1), .busy(),
+        .in_valid(in_valid), .in_flit(in_flit), .in_ready(in_ready),
         .out_valid(out_valid), .out_flit(out_flit), .out_ready(out_ready));
 
     always #0.5 clk = ~clk;
@@ -75,7 +76,7 @@ module tb;
                 if (!in_valid[p] || taken[p]) begin
                     if (active(p)) begin
                         in_valid[p] = 1'b1;
-                        in_flit[p*FW +: FW] = {header(p), $random};
+                        in_flit[p*FW +: FW] = {4'd1, header(p), $random};
                     end else begin
                         in_valid[p] = 1'b0;
                     end

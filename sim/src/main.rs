@@ -43,9 +43,28 @@ fn main() {
                 img.sim_cycles
             );
         }
+        Some("kernel-board") if args.len() == 3 => {
+            let p = args[2].parse().expect("a number");
+            let s = lautan_sim::kernel::board_scenario(p);
+            s.write(std::path::Path::new(&args[1]))
+                .expect("cannot write the script");
+            println!(
+                "{} commands, {} injected flits, {} outputs, {} MACs, {} denied, {} stopped",
+                s.cmds.len(),
+                s.inject.len(),
+                s.expect.len(),
+                s.macs,
+                s.denied,
+                s.stopped
+            );
+            for l in &s.log {
+                println!("  {l}");
+            }
+        }
+        Some("kernel-frag") => kernel_frag(&model),
         Some(_) => {
             eprintln!(
-                "usage: lautan-sim [sweep]                              (env: WIRE_UM, SRAM_SCALE)\n       lautan-sim rtl-layer DIR P TM TK BATCH SEED   images for tb/tb_mesh.v"
+                "usage: lautan-sim [sweep]                              (env: WIRE_UM, SRAM_SCALE)\n       lautan-sim rtl-layer DIR P TM TK BATCH SEED   images for tb/tb_mesh.v\n       lautan-sim kernel-board DIR P                  stage 5 script for the board\n       lautan-sim kernel-frag                         fragmentation and compaction"
             );
             std::process::exit(2);
         }
@@ -141,6 +160,64 @@ fn sweep(m: &Model) {
             100.0 * plain / (plain + half),
             100.0 * express / (express + half)
         );
+    }
+}
+
+/// Fragmentation of a 64 x 64 lautan under a random stream of programs, with
+/// and without compaction, at several offered loads.
+fn kernel_frag(m: &Model) {
+    use lautan_sim::kernel::{frag, Compaction, MOVE_FLITS_PER_CELL};
+    let (s, steps) = (64u32, 20_000u64);
+    let sizes = [2u32, 4, 8, 16];
+    let mean_side = sizes.iter().sum::<u32>() as f64 / sizes.len() as f64;
+    println!(
+        "Lautan {s}x{s} sel; tiap langkah satu program tiba, lebar dan tinggi acak dari {sizes:?}; umur geometris; {steps} langkah; penempatan first fit."
+    );
+    println!(
+        "Pemadatan, bila program baru tidak muat tetapi sel kosong cukup: penuh = menata ulang semua wilayah (terbesar dulu, first fit); lokal = memilih tempat yang paling sedikit menabrak wilayah lain dan memindahkan hanya wilayah yang tertabrak ke tempat kosong. Satu sel yang dipindah membawa {MOVE_FLITS_PER_CELL} flit (16 KiB SRAM + 32 kata tugas); semua sel berpindah serentak dengan rute XY.\n"
+    );
+    println!("| Beban ditawarkan | Pemadatan | Program diterima | Sel terpakai rata-rata | Pemadatan per 1000 program | Sel dipindah per pemadatan | Siklus per pemadatan (batas bawah) | Terlama | Energi per pemadatan |");
+    println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for load in [0.5, 0.7, 0.9, 1.1] {
+        let life = load * (s * s) as f64 / (mean_side * mean_side);
+        for compact in [Compaction::None, Compaction::Full, Compaction::Local] {
+            let st = frag(s, &sizes, life, steps, compact, 5);
+            let per = |v: u64| {
+                if st.compactions == 0 {
+                    "-".to_string()
+                } else {
+                    format!("{:.0}", v as f64 / st.compactions as f64)
+                }
+            };
+            let energy = if st.compactions == 0 {
+                "-".to_string()
+            } else {
+                format!(
+                    "{:.1} uJ",
+                    st.compaction_energy_j(m) / st.compactions as f64 * 1e6
+                )
+            };
+            println!(
+                "| {:.0}% | {} | {:.1}% | {:.1}% | {:.1} | {} | {} | {} | {} |",
+                100.0 * load,
+                match compact {
+                    Compaction::None => "tidak",
+                    Compaction::Full => "penuh",
+                    Compaction::Local => "lokal",
+                },
+                100.0 * st.acceptance(),
+                100.0 * st.utilisation,
+                1000.0 * st.compactions as f64 / st.arrivals as f64,
+                per(st.moved_cells),
+                per(st.busiest_link_flits),
+                if st.compactions == 0 {
+                    "-".to_string()
+                } else {
+                    st.max_busiest_link_flits.to_string()
+                },
+                energy
+            );
+        }
     }
 }
 

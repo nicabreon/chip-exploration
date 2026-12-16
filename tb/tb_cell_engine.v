@@ -13,7 +13,7 @@
 // results; RTL and netlist must agree.
 `timescale 1ns / 1ps
 module tb;
-    localparam FW = 47;
+    localparam FW = 51;
     reg           clk = 1'b0, rst = 1'b1;
     reg           tin_valid = 1'b0;
     reg  [FW-1:0] tin_flit = {FW{1'b0}};
@@ -22,7 +22,7 @@ module tb;
     wire [3:0]    hout_task, hout_index;
     wire [31:0]   hout_data;
     reg           cfg_we = 1'b0;
-    reg  [4:0]    cfg_addr = 5'd0;
+    reg  [5:0]    cfg_addr = 6'd0;
     reg  [31:0]   cfg_wdata = 32'd0;
     wire [9:0]    sram_raddr;
     reg  [127:0]  sram_rdata = 128'd0;
@@ -45,7 +45,7 @@ module tb;
     reg measuring = 1'b0;
     reg [31:0] sum = 32'd0;
 
-    task cfg(input [4:0] a, input [31:0] d);
+    task cfg(input [5:0] a, input [31:0] d);
         begin
             @(negedge clk);
             cfg_we = 1'b1; cfg_addr = a; cfg_wdata = d;
@@ -61,11 +61,12 @@ module tb;
             mem[i] = {$random, $random, $random, $random};
         repeat (4) @(negedge clk);
         rst = 1'b0;
-        cfg(5'd0, 32'd1 | 32'd16 << 2 | 32'd4 << 7 | 32'd0 << 10 | `TOKENS << 14
+        cfg(6'h20, 32'd1);  // region tag 1; the tokens carry it
+        cfg(6'd0, 32'd1 | 32'd16 << 2 | 32'd4 << 7 | 32'd0 << 10 | `TOKENS << 14
                  | 32'd8 << 26 | 32'd1 << 30);
-        cfg(5'd1, 32'd0);
-        cfg(5'd16, 32'd3 | 32'd16 << 2 | 32'd1 << 7 | 32'd0 << 10 | 32'd1 << 14);
-        cfg(5'd17, 32'd15 << 24 | 32'd1 << 29);
+        cfg(6'd1, 32'd0);
+        cfg(6'd16, 32'd3 | 32'd16 << 2 | 32'd1 << 7 | 32'd0 << 10 | 32'd1 << 14);
+        cfg(6'd17, 32'd15 << 24 | 32'd1 << 29);
         repeat (10) @(negedge clk);
         $dumpfile(`VCD);
         $dumpvars(1, dut);
@@ -87,7 +88,7 @@ module tb;
         if (measuring && `MODE == 0) begin
             if (!tin_valid || (sent_prev != sent)) begin
                 tin_valid = (sent < `TOKENS);
-                tin_flit  = {1'b0, 5'd0, 5'd0, 4'd0, $random};
+                tin_flit  = {4'd1, 1'b0, 5'd0, 5'd0, 4'd0, $random};
             end
             sent_prev = sent;
         end

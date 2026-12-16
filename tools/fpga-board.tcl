@@ -3,18 +3,23 @@
 # into the FPGA over JTAG. Loading goes to the FPGA's configuration memory
 # only (lost at power-off); the board's flash is not touched.
 #
-# Arguments: build OUT CLK_DIV | program BIT
+# Arguments: build OUT CLK_DIV [DEFINE] | program BIT
+# DEFINE: an extra Verilog define, KERNEL for stage 5 (board_kernel.v).
 set mode [lindex $argv 0]
 set part xc7a200tsbg484-1
 
 if {$mode eq "build"} {
     set out    [lindex $argv 1]
     set clkdiv [lindex $argv 2]
+    set defines [list SYNTHESIS]
+    if {[llength $argv] > 3 && [lindex $argv 3] ne ""} {
+        lappend defines [lindex $argv 3]
+    }
     file mkdir $out
     read_verilog [concat [glob rtl/*.v] [glob board/*.v]]
     read_xdc nexys-video.xdc
     synth_design -top board_top -part $part -include_dirs [pwd] \
-        -verilog_define SYNTHESIS -generic CLK_DIV=$clkdiv
+        -verilog_define $defines -generic CLK_DIV=$clkdiv
     opt_design
     place_design
     phys_opt_design

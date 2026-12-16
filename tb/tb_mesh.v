@@ -5,7 +5,7 @@
 `timescale 1ns / 1ps
 `include "params.vh"
 module tb;
-    localparam P = `P, NC = P * P, FW = 47;
+    localparam P = `P, NC = P * P, FW = 51;
     reg clk = 1'b0, rst = 1'b1;
     always #0.5 clk = ~clk;
 
@@ -59,8 +59,8 @@ module tb;
             ifirst[h] = 0;
             ilast[h] = 0;
         end
-        for (i = `NINJ - 1; i >= 0; i = i - 1) ifirst[injm[i][63:48]] = i;
-        for (i = 0; i < `NINJ; i = i + 1) ilast[injm[i][63:48]] = i + 1;
+        for (i = `NINJ - 1; i >= 0; i = i - 1) ifirst[injm[i][63:52]] = i;
+        for (i = 0; i < `NINJ; i = i + 1) ilast[injm[i][63:52]] = i + 1;
         for (h = 0; h < P; h = h + 1) iptr[h] = ifirst[h];
 
         received = 0; errors = 0; cycles = 0; last_out = 0;

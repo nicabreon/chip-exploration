@@ -1,15 +1,17 @@
-// A W x H mesh of cells (stage 3). Cell (x, y) has index y*W + x.
+// A W x H mesh of cells (stage 3; cell v0.2 since stage 5). Cell (x, y) has index y*W + x.
 // The host injects tokens into the north ports of the top row (hin_*[x]
 // feeds cell (x, 0)). The other links at the edge are tied off: nothing
 // enters, and nothing may leave (ready low), so a misrouted flit stalls
 // instead of vanishing.
 //
 // link_xfer[4*c + d] pulses when cell c sends a flit to its neighbour in
-// direction d (0 east, 1 west, 2 south, 3 north).
+// direction d (0 east, 1 west, 2 south, 3 north). For the kernel: stopped
+// (budget spent) and ev_deny (a token of another region dropped) per cell;
+// busy and scrubbing for the whole mesh.
 module cell_mesh #(
     parameter W = 4,
     parameter H = 4,
-    parameter FW = 47
+    parameter FW = 51
 ) (
     input  wire              clk,
     input  wire              rst,
@@ -27,11 +29,18 @@ module cell_mesh #(
     output wire [W*H*4-1:0]  link_xfer,
     output wire [W*H-1:0]    ev_mac,
     output wire [W*H-1:0]    ev_add,
-    output wire [W*H-1:0]    ev_sram
+    output wire [W*H-1:0]    ev_sram,
+    output wire [W*H-1:0]    ev_deny,
+    output wire [W*H-1:0]    stopped,
+    output wire              busy,
+    output wire              scrubbing
 );
     localparam NC = W * H;
     wire [4*NC-1:0]    ov, or_, iv, ir;
     wire [4*NC*FW-1:0] of, ifl;
+    wire [NC-1:0]      cbusy, cscrub;
+    assign busy      = |cbusy;
+    assign scrubbing = |cscrub;
 
     genvar x, y;
     generate
@@ -86,7 +95,9 @@ module cell_mesh #(
                     .hout_valid(hout_valid[C]), .hout_task(hout_task[4*C +: 4]),
                     .hout_index(hout_index[4*C +: 4]), .hout_data(hout_data[32*C +: 32]),
                     .cfg_we(cfg_we & (cfg_cell == C)), .cfg_addr(cfg_addr), .cfg_wdata(cfg_wdata),
-                    .ev_mac(ev_mac[C]), .ev_add(ev_add[C]), .ev_sram(ev_sram[C])
+                    .stopped(stopped[C]), .scrubbing(cscrub[C]), .busy(cbusy[C]),
+                    .ev_mac(ev_mac[C]), .ev_add(ev_add[C]), .ev_sram(ev_sram[C]),
+                    .ev_deny(ev_deny[C])
                 );
                 assign link_xfer[4*C +: 4] = ov[4*C +: 4] & or_[4*C +: 4];
             end

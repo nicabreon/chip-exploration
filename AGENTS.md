@@ -39,5 +39,7 @@
 | `tools/measure-cell.sh` | synthesise the cell's router and task engine onto ASAP7 in three clocking variants (none, register-group gates, plus block sleep gate) and report energy per hop, per MAC and per idle cycle |
 | `tools/fpga-cell.sh` | Vivado batch run for the Artix-7: one cell placed and routed (utilization, Fmax), and a mesh synthesised for utilization |
 | `tools/test-board.sh` | simulate the board design (runner, UART status line, mesh) for 4×4 and 7×7 and check that its runs pass |
-| `tools/fpga-board.sh build` / `program` / `read` | bitstream for the Nexys Video; load it over JTAG; read the board's status lines from the USB-UART |
+| `tools/test-kernel.sh` | simulate the stage-5 board design (`-DKERNEL`: `board_kernel.v` runs the script of `lautan-sim kernel-board`) for 8×8 and check that its runs pass |
+| `tools/fpga-board.sh build` / `program` / `read` | bitstream for the Nexys Video; load it over JTAG; read the board's status lines from the USB-UART. `KERNEL=1` builds the stage-5 kernel scenario instead of the AI layer |
+| `sim/target/release/lautan-sim kernel-frag` | fragmentation and compaction model of the kernel's space policy (table in `docs/kernel.md`) |
 | in `sim/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --release` | checks before every commit that touches `sim/`; `tools/test-cell.sh` too before every commit that touches `rtl/cell` or `sim/src/rtl.rs`, and `tools/test-board.sh` before every commit that touches `rtl/board` |

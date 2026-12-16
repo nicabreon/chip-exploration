@@ -1,4 +1,4 @@
-// Router of one cell (stage 3, cell v0).
+// Router of one cell (cell v0.2; v0 in stage 3).
 //
 // Ports: 0 local (the cell's engine), 1 east, 2 west, 3 south, 4 north.
 // One register stage per hop: each input has a two-entry FIFO, and an
@@ -7,21 +7,28 @@
 // valid/ready flow control on every port. An input FIFO is ready while it
 // is not full, so ready never depends on the downstream ready.
 //
-// Flit, FW = 47 bits:
+// Flit, FW = 51 bits:
 //   [31:0]  data
 //   [35:32] task   task id in the destination cell
 //   [40:36] dx     destination x
 //   [45:41] dy     destination y
 //   [46]    mcast  column multicast: while the flit travels along y in its
 //                  destination column, every cell on the way (the first one
-//                  included) also receives a copy on its local port.
+//                  included) whose region tag is the flit's also receives a
+//                  copy on its local port. Other regions' cells only pass
+//                  it on, so a region can be fed through another.
+//   [50:47] tag    region of the sender (the host's flits: of the target)
+// The router moves any flit; whether a token may be taken is the engine's
+// check.
 module cell_router #(
     parameter MY_X = 0,
     parameter MY_Y = 0,
-    parameter FW = 47
+    parameter FW = 51
 ) (
     input  wire          clk,
     input  wire          rst,
+    input  wire [3:0]    own,      // this cell's region tag
+    output wire          busy,     // a flit arriving or queued
     input  wire [4:0]    in_valid,
     input  wire [5*FW-1:0] in_flit,
     output wire [4:0]    in_ready,
@@ -78,7 +85,8 @@ module cell_router #(
                 (dx < MY_X) ? (5'b1 << WEST) :
                 (dy > MY_Y) ? (5'b1 << S) :
                 (dy < MY_Y) ? (5'b1 << N) : (5'b1 << L);
-            assign is_copy[p] = mc & (dx == MY_X) & (dy != MY_Y) & ~ldone;
+            assign is_copy[p] = mc & (dx == MY_X) & (dy != MY_Y) & ~ldone
+                              & (e0[FW-1 -: 4] == own);
             assign req[p*5 +: 5] = hvalid[p] ? (is_copy[p] ? (5'b1 << L) : dir) : 5'b0;
         end
     endgenerate
@@ -138,5 +146,6 @@ module cell_router #(
     endgenerate
 
     // The router sleeps (no clock) while no flit is arriving or queued.
-    cell_cg cg (.clk(clk), .en(rst | (|in_valid) | (|hvalid)), .gclk(gclk));
+    assign busy = (|in_valid) | (|hvalid);
+    cell_cg cg (.clk(clk), .en(rst | busy), .gclk(gclk));
 endmodule

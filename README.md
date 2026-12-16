@@ -22,7 +22,8 @@ ada *remote*).
 | 2b | Energi baca SRAM lokal (CACTI 22 nm, diskala ke 7 nm) | Selesai: baca bobot lebar ≈ 13% energi AI; lompatan ≈ 1,3–2,2× baca 32 bit lokal; bocoran pada suhu tinggi jadi risiko terbesar (`docs/energi-sram.md`) |
 | 3 | RTL satu sel, dibandingkan dengan simulator | Selesai: mesh RTL sampai 8×8 memberi hasil dan lalu lintas persis simulator; lompatan 135–184 fJ, MAC dengan pengendali 878 fJ (4× MAC telanjang); *clock gate* blok wajib (sel diam 391 → 4,7 fJ/siklus); Artix-7 muat ≈ 67 sel, 66,6 MHz (`docs/sel-rtl.md`) |
 | 4 | Nexys Video (Artix-7 XC7A200T): mesh sel di FPGA | Selesai: mesh 4×4 (50 MHz) dan 7×7 (40 MHz, 49 sel, 97% *slice* terisi) menjalankan lapisan AI berulang-ulang di papan tanpa galat; siklus, lintasan *link*, dan MAC sama persis dengan simulator (`docs/papan.md`) |
-| 5 | Kernel penata ruang mini | Belum |
+| 5 | Kernel penata ruang mini | Selesai: sel v0.1 lebih hemat di FPGA (LUT −28%, 94,6 MHz); sel v0.2 membawa tag wilayah, anggaran MAC, dan *scrub* (≈1% energi per MAC, 1,7% luas mesin); skenario kernel 8×8 lulus di papan, 12.975 *run* tanpa galat; pemadatan lokal ≈40–50 ribu siklus dan 3–5 µJ (model) (`docs/kernel.md`) |
+| 6 | Sel vektor melawan pembanding yang dibuat sendiri (larik sistolik, inti RV32 *in-order*, inti *out-of-order*), semua diukur di ASAP7 | Belum |
 
 ## Susunan
 

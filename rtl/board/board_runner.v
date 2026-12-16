@@ -7,10 +7,13 @@
 // result equals expect_table.hex, no other result appears, and the link
 // crossings and MACs equal the simulator's counts (params.vh). The image
 // files are read with $readmemh from the working directory.
+//
+// Not compiled with KERNEL defined (stage 5 uses board_kernel.v).
+`ifndef KERNEL
 `include "params.vh"
 module board_runner #(
     parameter P = `P,
-    parameter FW = 47,
+    parameter FW = 51,
     parameter TIMEOUT = 100000
 ) (
     input  wire        clk,
@@ -180,3 +183,4 @@ module board_runner #(
         end
     end
 endmodule
+`endif

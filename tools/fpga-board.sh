@@ -10,20 +10,24 @@
 #                                USB-UART (COM port PORT, 115200 baud)
 #
 # Env: P (mesh width, default 7), CLK_DIV (MMCM divider of 1000 MHz; default
-# 20 = 50 MHz up to 4x4, 25 = 40 MHz above, where 50 MHz fails timing or
-# nearly does), TM TK BATCH SEED (the image, as tools/test-board.sh),
-# VIVADO, PORT (default COM3), LINES (default 5).
+# 20 = 50 MHz; with cell v0.1, 9x9 misses it by 0.28 ns, so use 22 = 45 MHz
+# there), TM TK BATCH SEED (the image,
+# as tools/test-board.sh), KERNEL=1 for stage 5 (the kernel's script of
+# `lautan-sim kernel-board` instead of the AI layer; docs/kernel.md), VIVADO,
+# PORT (default COM3), LINES (default 5).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 P=${P:-7}
-if [ "$P" -le 4 ]; then CLK_DIV=${CLK_DIV:-20}; else CLK_DIV=${CLK_DIV:-25}; fi
+CLK_DIV=${CLK_DIV:-20}
 TM=${TM:-4}; TK=${TK:-16}; BATCH=${BATCH:-4}; SEED=${SEED:-21}
+KERNEL=${KERNEL:-}
 VIVADO=${VIVADO:-/mnt/c/AMDDesignTools/2026.2/Vivado/bin/vivado.bat}
 PORT=${PORT:-COM3}
 LINES=${LINES:-5}
-OUT=target/board/$P
+NAME=$P${KERNEL:+-kernel}
+OUT=target/board/$NAME
 WIN_TEMP=$(wslpath "$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')")
-WORK="$WIN_TEMP/lautan-sel-board-$P"
+WORK="$WIN_TEMP/lautan-sel-board-$NAME"
 
 vivado() {
     (cd "$WORK" && cmd.exe /c "$(wslpath -w "$VIVADO")" -mode batch -nojournal -log "vivado-$1.log" \
@@ -34,13 +38,17 @@ case "${1:-}" in
 build)
     (cd sim && cargo build --offline --release --quiet)
     mkdir -p "$OUT"
-    sim/target/release/lautan-sim rtl-layer "$OUT/image" "$P" "$TM" "$TK" "$BATCH" "$SEED"
+    if [ -n "$KERNEL" ]; then
+        sim/target/release/lautan-sim kernel-board "$OUT/image" "$P"
+    else
+        sim/target/release/lautan-sim rtl-layer "$OUT/image" "$P" "$TM" "$TK" "$BATCH" "$SEED"
+    fi
     rm -rf "$WORK"
     mkdir -p "$WORK/rtl" "$WORK/board"
     cp rtl/cell/*.v "$WORK/rtl/"
     cp rtl/board/*.v "$WORK/board/"
     cp "$OUT"/image/* fpga/nexys-video.xdc tools/fpga-board.tcl "$WORK/"
-    vivado build out "$CLK_DIV"
+    vivado build out "$CLK_DIV" ${KERNEL:+KERNEL}
     cp "$WORK"/out/* "$WORK/vivado-build.log" "$OUT/"
     test -f "$OUT/board.bit"
     ;;

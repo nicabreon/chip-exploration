@@ -9,6 +9,7 @@
 pub mod energy;
 pub mod engine;
 pub mod graph;
+pub mod kernel;
 pub mod mesh;
 pub mod rng;
 pub mod rtl;
