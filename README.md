@@ -21,14 +21,15 @@ ada *remote*).
 | 2 | Simulator sel dalam Rust, empat pekerjaan uji | Selesai: komunikasi AI ≤ 25% mulai blok bobot 8×8 per sel (≈1% pada 16 KiB); FFT selebar *wafer* didominasi komunikasi (`docs/simulasi-sel.md`) |
 | 2b | Energi baca SRAM lokal (CACTI 22 nm, diskala ke 7 nm) | Selesai: baca bobot lebar ≈ 13% energi AI; lompatan ≈ 1,3–2,2× baca 32 bit lokal; bocoran pada suhu tinggi jadi risiko terbesar (`docs/energi-sram.md`) |
 | 3 | RTL satu sel, dibandingkan dengan simulator | Selesai: mesh RTL sampai 8×8 memberi hasil dan lalu lintas persis simulator; lompatan 135–184 fJ, MAC dengan pengendali 878 fJ (4× MAC telanjang); *clock gate* blok wajib (sel diam 391 → 4,7 fJ/siklus); Artix-7 muat ≈ 67 sel, 66,6 MHz (`docs/sel-rtl.md`) |
-| 4 | Nexys Video (Artix-7 XC7A200T): mesh sel di FPGA | Belum |
+| 4 | Nexys Video (Artix-7 XC7A200T): mesh sel di FPGA | Selesai: mesh 4×4 (50 MHz) dan 7×7 (40 MHz, 49 sel, 97% *slice* terisi) menjalankan lapisan AI berulang-ulang di papan tanpa galat; siklus, lintasan *link*, dan MAC sama persis dengan simulator (`docs/papan.md`) |
 | 5 | Kernel penata ruang mini | Belum |
 
 ## Susunan
 
 | Folder | Isi |
 | --- | --- |
-| `rtl/` | Verilog-2005 yang diukur |
+| `rtl/` | Verilog-2005: `rtl/cell` sel dan mesh, `rtl/board` rancangan papan |
+| `fpga/` | Batasan pin Nexys Video |
 | `sim/` | Simulator sel (Rust) |
 | `tb/` | *Testbench* iverilog |
 | `tools/` | Skrip ukur |

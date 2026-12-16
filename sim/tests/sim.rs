@@ -173,4 +173,11 @@ fn rtl_image_packs_tasks_and_flits_as_the_cell_reads_them() {
     assert_eq!(img.expect.len(), 16 * 4);
     assert_eq!(img.macs, 16 * 64 * 4);
     assert!(img.expect.iter().all(|&(cell, _, _, _)| cell % 4 == 0));
+    assert_eq!(img.inject_per_column(), 16);
+    let table = img.expect_table();
+    assert_eq!(table.iter().filter(|&&v| v >> 32 == 1).count(), 64);
+    for &(cell, task, index, value) in &img.expect {
+        let at = (cell / 4) as usize * 64 + (task - 8) as usize * 16 + index as usize;
+        assert_eq!(table[at], 1 << 32 | value as u64);
+    }
 }

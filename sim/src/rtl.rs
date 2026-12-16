@@ -219,7 +219,34 @@ pub fn layer_image(p: u32, tm: usize, tk: usize, batch: usize, seed: u64) -> Ima
 }
 
 impl Image {
-    /// Writes cfg.hex, inject.hex, expect.hex and params.vh into `dir`.
+    /// Flits injected per column; the injections are grouped by column, in
+    /// column order, with the same number for every column.
+    pub fn inject_per_column(&self) -> usize {
+        let per = self.inject.len() / self.p as usize;
+        assert!(self
+            .inject
+            .iter()
+            .enumerate()
+            .all(|(n, &(col, _))| col as usize == n / per));
+        per
+    }
+
+    /// The expected results as a table the board runner indexes directly:
+    /// entry y*64 + (task-8)*16 + index holds 1 << 32 | value for the output
+    /// of cell (0, y), and 0 where no output is expected.
+    pub fn expect_table(&self) -> Vec<u64> {
+        let mut table = vec![0u64; self.p as usize * 64];
+        for &(c, t, i, v) in &self.expect {
+            assert!(c % self.p == 0 && (8..12).contains(&t) && i < 16);
+            let at = (c / self.p) as usize * 64 + (t - 8) as usize * 16 + i as usize;
+            assert_eq!(table[at], 0);
+            table[at] = 1 << 32 | v as u64;
+        }
+        table
+    }
+
+    /// Writes cfg.hex, inject.hex, expect.hex, expect_table.hex and
+    /// params.vh into `dir`.
     pub fn write(&self, dir: &std::path::Path) -> std::io::Result<()> {
         use std::fmt::Write as _;
         std::fs::create_dir_all(dir)?;
@@ -238,11 +265,17 @@ impl Image {
             writeln!(s, "{c:04x}{t:02x}{i:02x}{v:08x}").unwrap();
         }
         std::fs::write(dir.join("expect.hex"), &s)?;
+        s.clear();
+        for v in self.expect_table() {
+            writeln!(s, "{v:09x}").unwrap();
+        }
+        std::fs::write(dir.join("expect_table.hex"), &s)?;
         let params = format!(
-            "`define P {}\n`define NCFG {}\n`define NINJ {}\n`define NEXP {}\n`define LINK_FLITS {}\n`define SIM_CYCLES {}\n`define MACS {}\n",
+            "`define P {}\n`define NCFG {}\n`define NINJ {}\n`define INJ_PER_COL {}\n`define NEXP {}\n`define LINK_FLITS {}\n`define SIM_CYCLES {}\n`define MACS {}\n",
             self.p,
             self.cfg.len(),
             self.inject.len(),
+            self.inject_per_column(),
             self.expect.len(),
             self.link_flits,
             self.sim_cycles,

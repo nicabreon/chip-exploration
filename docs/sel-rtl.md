@@ -206,9 +206,9 @@ Urut dari dampak terbesar:
 3. **Keluaran *router* menahan nilai.** Untuk lalu lintas jarang.
 4. **Register token di masukan mesin, MAC di DSP.** Untuk Fmax dan jumlah sel di
    FPGA.
-5. **Tahap 4:** mesh di Nexys Video. Untuk memasang pin papan perlu berkas
-   batasan pin Digilent (`Nexys-Video-Master.xdc`). Berkas ini belum ada di
-   repositori dan perlu izin pemilik sebelum diunduh.
+5. **Tahap 4:** mesh di Nexys Video. Sudah dikerjakan; lihat `docs/papan.md`.
+   Di sana mesh 7×7 jadi (78% LUT, tetapi 97% *slice*), jadi perkiraan "≈ 67
+   sel menurut LUT" di atas terlalu optimis.
 
 ## Cara mengulang
 

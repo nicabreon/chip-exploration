@@ -26,7 +26,7 @@
 | Rust (cargo, clippy, rustfmt) | `~/.cargo/bin`; the simulator has no external crates |
 | CACTI 7 (commit `1ffd8df`) | `~/.local/src/cacti`, built with `make`; not in the repository (its licence forbids selling it) |
 | Vivado 2026.2 | Windows, `C:\AMDDesignTools\2026.2`; run from WSL by `tools/fpga-cell.sh` (sources are copied to `%TEMP%`, because Vivado on Windows does not read `\\wsl.localhost` paths reliably) |
-| Nexys Video (XC7A200T-1SBG484C) | connected to the Windows machine; the owner allows its use for development. Its pin constraints (Digilent `Nexys-Video-Master.xdc`) are not here yet: ask the owner before downloading them |
+| Nexys Video (XC7A200T-1SBG484C) | connected to the Windows machine (JTAG through Vivado's hardware server, USB-UART on COM3); the owner allows its use for development. `fpga/nexys-video.xdc` holds the pins used, taken from Digilent's `Nexys-Video-Master.xdc` (MIT; downloaded with the owner's permission, kept outside the repository in `~/downloads/digilent-xdc`). Programming writes the FPGA's configuration memory only; do not write the board's flash without the owner's word |
 
 ## Commands
 
@@ -38,4 +38,6 @@
 | `tools/test-cell.sh` | run the AI layer on the RTL mesh (`rtl/cell`) from 2×2 to 8×8 and check every output, the link crossings and the MAC count against the simulator |
 | `tools/measure-cell.sh` | synthesise the cell's router and task engine onto ASAP7 in three clocking variants (none, register-group gates, plus block sleep gate) and report energy per hop, per MAC and per idle cycle |
 | `tools/fpga-cell.sh` | Vivado batch run for the Artix-7: one cell placed and routed (utilization, Fmax), and a mesh synthesised for utilization |
-| in `sim/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --release` | checks before every commit that touches `sim/`; `tools/test-cell.sh` too before every commit that touches `rtl/cell` or `sim/src/rtl.rs` |
+| `tools/test-board.sh` | simulate the board design (runner, UART status line, mesh) for 4×4 and 7×7 and check that its runs pass |
+| `tools/fpga-board.sh build` / `program` / `read` | bitstream for the Nexys Video; load it over JTAG; read the board's status lines from the USB-UART |
+| in `sim/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --release` | checks before every commit that touches `sim/`; `tools/test-cell.sh` too before every commit that touches `rtl/cell` or `sim/src/rtl.rs`, and `tools/test-board.sh` before every commit that touches `rtl/board` |
