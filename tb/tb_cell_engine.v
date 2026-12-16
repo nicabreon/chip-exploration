@@ -11,7 +11,12 @@
 // The measurement runs from the first token to the last result, and the
 // testbench prints its cycles, MACs, SRAM reads and a checksum of the
 // results; RTL and netlist must agree.
+// LANES: the engine's MAC lanes (default 1); the checksum must not depend
+// on it.
 `timescale 1ns / 1ps
+`ifndef LANES
+`define LANES 1
+`endif
 module tb;
     localparam FW = 51;
     reg           clk = 1'b0, rst = 1'b1;
@@ -28,7 +33,11 @@ module tb;
     reg  [127:0]  sram_rdata = 128'd0;
     reg  [127:0]  mem [0:1023];
 
-    cell_engine dut (
+`ifdef GATE
+    cell_engine dut (  // the netlist has L baked in
+`else
+    cell_engine #(.L(`LANES)) dut (
+`endif
         .clk(clk), .rst(rst),
         .tin_valid(tin_valid), .tin_flit(tin_flit), .tin_ready(tin_ready),
         .tout_valid(tout_valid), .tout_flit(tout_flit), .tout_ready(1'b1),
@@ -97,7 +106,7 @@ module tb;
     always @(posedge clk) begin
         if (measuring) begin
             cycles = cycles + 1;
-            macs = macs + ev_mac;
+            macs = macs + ev_mac * `LANES;
             reads = reads + sram_re;
         end
         if (!rst && hout_valid) begin

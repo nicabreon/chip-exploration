@@ -38,6 +38,14 @@
 //     every token that reaches it, so the network keeps flowing.
 //   The scrub (zero the SRAM, reset the engine) is in cell_top.v.
 //
+// Vector engine (stage 6, docs/pembanding.md): parameter L, the MAC lanes.
+// L = 1 is cell v0.2. With L = 2, 4, 8 or 16, a MACV step multiplies one
+// value x by L consecutive weight bytes of the stream in one cycle and
+// updates L accumulators: one controller for L MACs. The accumulators are
+// rows of L words. A MACV task then needs n a multiple of L, acc_base and
+// the stream address multiples of L (not checked here: the loader's job).
+// ev_mac still pulses once per MAC step, which is L MACs.
+//
 // Configuration addresses (cfg_addr, 6 bits):
 //   0x00..0x1f  task words
 //   0x20        region tag, wdata[3:0]
@@ -50,7 +58,8 @@
 //   word 1: [13:0] SRAM byte address of the stream  [18:14] dx  [23:19] dy
 //           [27:24] dtask  [28] mcast  [29] clear the accumulators sent
 module cell_engine #(
-    parameter FW = 51
+    parameter FW = 51,
+    parameter L  = 1    // MAC lanes: 1, 2, 4, 8 or 16
 ) (
     input  wire          clk,
     input  wire          rst,
@@ -86,6 +95,9 @@ module cell_engine #(
 );
     localparam K_OFF = 2'd0, K_MACV = 2'd1, K_ADDV = 2'd2, K_SEND = 2'd3;
     localparam S_IDLE = 2'd0, S_MAC = 2'd1, S_SEND = 2'd2;
+    localparam LL = (L == 16) ? 4 : (L == 8) ? 3 : (L == 4) ? 2 : (L == 2) ? 1 : 0;
+    localparam ROWS = 16 / L;
+    localparam [3:0] GM = 4'hf ^ (L - 1);  // clears the lane bits of an index
     wire gclk;  // clock of every register here (see cell_cg at the end)
 
     // ---- configuration --------------------------------------------------
@@ -122,7 +134,7 @@ module cell_engine #(
             blim <= cfg_wdata[31];
             bud  <= cfg_wdata[23:0];
         end else if (blim & ev_mac_now) begin
-            bud <= bud - 24'd1;
+            bud <= (bud > L) ? bud - L : 24'd0;
         end
     end
     always @(posedge gclk) begin
@@ -142,9 +154,10 @@ module cell_engine #(
     reg [15:0] done;
 
     // ---- accumulators ----------------------------------------------------
-    // A RAM of 16 words; av marks the words written since reset or since
-    // they were last sent with clearing. A word not marked reads as 0.
-    (* ram_style = "distributed" *) reg [31:0] accm [0:15];
+    // A RAM of 16 words in rows of L; av marks the words written since
+    // reset or since they were last sent with clearing. A word not marked
+    // reads as 0.
+    (* ram_style = "distributed" *) reg [32*L-1:0] accm [0:ROWS-1];
     reg [15:0] av;
 
     // ---- engine state ----------------------------------------------------
@@ -208,19 +221,37 @@ module cell_engine #(
 
     // MAC operands.
     wire        hit = line_ok & (line == p[13:4]);
-    wire [7:0]  wb  = sram_rdata[{p[3:0], 3'b000} +: 8];
     wire [7:0]  xb  = xw[{lane[1:0], 3'b000} +: 8];
     wire [3:0]  ai  = c_base + i;
-    wire        last_i    = ({1'b0, i} == c_n - 5'd1);
+    wire        last_i    = ({1'b0, i} == c_n - 5'd1);             // SEND: one word a step
+    wire        last_step = ({2'b0, i} + L == {1'b0, c_n});        // MACV: L words a step
     wire        last_lane = (lane == c_lanes - 3'd1);
 
-    // One accumulator read port: the ADDV target while dispatching, else
-    // the current task's acc_base + i.
+    // One accumulator read port, a row of L words: the ADDV target's row
+    // while dispatching, else the row of the current task's acc_base + i.
     wire [3:0]  addv_a = t0[13:10] + idx[tt];
     wire [3:0]  ra     = (state == S_IDLE) ? addv_a : ai;
-    wire [31:0] acc_rd = av[ra] ? accm[ra] : 32'd0;
-    wire [31:0] mac_out;
-    cell_mac mac (.a(xb), .b(wb), .c(acc_rd), .p(mac_out));
+    wire [3:0]  ra_row = ra & GM;          // first accumulator of the row
+    wire [3:0]  ra_w   = ra & (L - 1);     // word within the row
+    wire [32*L-1:0] row_raw = accm[ra >> LL];
+    reg  [32*L-1:0] row;
+    integer q;
+    always @* begin
+        for (q = 0; q < L; q = q + 1)
+            row[32*q +: 32] = av[ra_row + q] ? row_raw[32*q +: 32] : 32'd0;
+    end
+    wire [31:0] acc_rd = row[32*ra_w +: 32];
+
+    // L MACs: lane g multiplies x by weight byte (p & GM) + g of the line.
+    wire [32*L-1:0] mac_row;
+    genvar g;
+    generate
+        for (g = 0; g < L; g = g + 1) begin : lane_g
+            wire [3:0] bi = (p[3:0] & GM) + g;
+            cell_mac mac (.a(xb), .b(sram_rdata[{bi, 3'b000} +: 8]), .c(row[32*g +: 32]),
+                          .p(mac_row[32*g +: 32]));
+        end
+    endgenerate
 
     // One accumulator write port: ADDV while dispatching, MAC while running.
     // The ADDV adder's inputs are held at 0 unless it is used, so it does
@@ -228,11 +259,14 @@ module cell_engine #(
     wire        mac_we = (state == S_MAC) & hit & ~stopped;
     assign ev_mac_now = mac_we;
     wire        acc_we = ~rst & (take_addv | mac_we);
-    wire [3:0]  acc_wa = take_addv ? addv_a : ai;
     wire [31:0] addv_sum = (acc_rd & {32{take_addv}}) + (tq_flit[31:0] & {32{take_addv}});
-    wire [31:0] acc_wd = take_addv ? addv_sum : mac_out;
+    reg  [32*L-1:0] acc_wd;
+    always @* begin
+        acc_wd = take_addv ? row_raw : mac_row;
+        if (take_addv) acc_wd[32*ra_w +: 32] = addv_sum;
+    end
     always @(posedge gclk)
-        if (acc_we) accm[acc_wa] <= acc_wd;
+        if (acc_we) accm[ra >> LL] <= acc_wd;
 
     // A SEND to another cell goes out through the router.
     assign tout_valid = (state == S_SEND) & ~c_send_host;
@@ -252,7 +286,8 @@ module cell_engine #(
     // SRAM reads are requested in the cycle they are needed and the line
     // arrives in the next: on a miss (one stall cycle), or ahead of time
     // while the last byte of the current line is being used.
-    wire prefetch = hit & (p[3:0] == 4'hf) & ~(last_i & last_lane);
+    localparam [3:0] LAST_G = 16 - L;  // first byte of the line's last group
+    wire prefetch = hit & ((p[3:0] & GM) == LAST_G) & ~(last_step & last_lane);
     always @* begin
         sram_re    = (state == S_MAC) & (~hit | prefetch);
         sram_raddr = hit ? p[13:4] + 10'd1 : p[13:4];
@@ -309,18 +344,19 @@ module cell_engine #(
                         line_ok <= 1'b1;
                     end
                     if (hit) begin
-                        av[ai] <= 1'b1;
+                        for (k = 0; k < L; k = k + 1)
+                            av[ai + k] <= 1'b1;
                         ev_mac <= 1'b1;
-                        p      <= p + 14'd1;
-                        if (last_i) begin
+                        p      <= p + L;
+                        if (last_step) begin
                             i    <= 4'd0;
                             lane <= lane + 3'd1;
                         end else begin
-                            i <= i + 4'd1;
+                            i <= i + L;
                         end
-                        if (last_i && last_lane) begin
+                        if (last_step && last_lane) begin
                             state    <= S_IDLE;
-                            ptr[cur] <= p + 14'd1;
+                            ptr[cur] <= p + L;
                             finish_token(cur, c0);
                         end
                     end

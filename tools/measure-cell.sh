@@ -18,6 +18,11 @@ PDK_DIR=${PDK_DIR:-$HOME/.local/share/pdk}
 CYCLES=${CYCLES:-2000}
 TOKENS=${TOKENS:-48}
 MIN_CG=${MIN_CG:-4}
+# MAC lanes of the engines measured (stage 6: vector engine), and the
+# clocking variants and blocks; e.g. LANES="1 4 8 16" GATINGS=sleep BLOCKS=engine.
+LANES=${LANES:-1}
+GATINGS=${GATINGS:-plain gated sleep}
+BLOCKS=${BLOCKS:-router engine}
 # 128-bit read of 16 KiB at 22 nm (CACTI, measured) times the 7 nm scale
 # (assumed), as in sim/src/energy.rs.
 SRAM_READ_FJ=${SRAM_READ_FJ:-$(python3 -c 'print(round(1542.36 * 0.35, 1))')}
@@ -92,7 +97,8 @@ run() {
 
 RES="$OUT/results.txt"
 : >"$RES"
-for gating in plain gated sleep; do
+for gating in $GATINGS; do
+  if [[ " $BLOCKS " == *" router "* ]]; then
     name=router-$gating
     synth "$name" cell_router rtl/cell/cell_router.v "$gating" "chparam -set MY_X 1 -set MY_Y 1 cell_router"
     m=0
@@ -104,18 +110,24 @@ for gating in plain gated sleep; do
         echo "router $gating $mode $CYCLES $flits 0 0 $e" >>"$RES"
         m=$((m + 1))
     done
+  fi
 
-    name=engine-$gating
-    synth "$name" cell_engine rtl/cell/cell_engine.v "$gating" ""
-    line=$(run "$name" tb/tb_cell_engine.v rtl/cell/cell_engine.v macv -DMODE=0 -DTOKENS="$TOKENS" -DIDLE=0)
-    read -r cyc macs reads <<<"$(sed -E 's/cycles ([0-9]+) macs ([0-9]+) reads ([0-9]+).*/\1 \2 \3/' <<<"$line")"
-    e=$(python3 tools/liberty.py energy "$OUT/asap7.cells.json" "$OUT/$name.json" "$OUT/$name.macv.vcd" \
-        --cycles "$cyc" --ops 1)
-    echo "engine $gating macv $cyc 0 $macs $reads $e" >>"$RES"
-    line=$(run "$name" tb/tb_cell_engine.v rtl/cell/cell_engine.v idle -DMODE=1 -DTOKENS="$TOKENS" -DIDLE="$CYCLES")
-    e=$(python3 tools/liberty.py energy "$OUT/asap7.cells.json" "$OUT/$name.json" "$OUT/$name.idle.vcd" \
-        --cycles "$CYCLES" --ops 1)
-    echo "engine $gating idle $CYCLES 0 0 0 $e" >>"$RES"
+  if [[ " $BLOCKS " == *" engine "* ]]; then
+    for l in $LANES; do
+        blk=engine; name=engine-$gating
+        if [ "$l" != 1 ]; then blk=engineL$l; name=engine-L$l-$gating; fi
+        synth "$name" cell_engine rtl/cell/cell_engine.v "$gating" "chparam -set L $l cell_engine"
+        line=$(run "$name" tb/tb_cell_engine.v rtl/cell/cell_engine.v macv -DMODE=0 -DTOKENS="$TOKENS" -DIDLE=0 -DLANES="$l")
+        read -r cyc macs reads <<<"$(sed -E 's/cycles ([0-9]+) macs ([0-9]+) reads ([0-9]+).*/\1 \2 \3/' <<<"$line")"
+        e=$(python3 tools/liberty.py energy "$OUT/asap7.cells.json" "$OUT/$name.json" "$OUT/$name.macv.vcd" \
+            --cycles "$cyc" --ops 1)
+        echo "$blk $gating macv $cyc 0 $macs $reads $e" >>"$RES"
+        line=$(run "$name" tb/tb_cell_engine.v rtl/cell/cell_engine.v idle -DMODE=1 -DTOKENS="$TOKENS" -DIDLE="$CYCLES" -DLANES="$l")
+        e=$(python3 tools/liberty.py energy "$OUT/asap7.cells.json" "$OUT/$name.json" "$OUT/$name.idle.vcd" \
+            --cycles "$CYCLES" --ops 1)
+        echo "$blk $gating idle $CYCLES 0 0 0 $e" >>"$RES"
+    done
+  fi
 done
 
 python3 - "$RES" "$SRAM_READ_FJ" <<'EOF'
@@ -131,7 +143,7 @@ for blk, g, mode, cyc, flits, macs, reads, e in rows:
     per = ""
     if blk == "router" and flits:
         per = f"{e['fj_per_op'] * cyc / flits:.1f} fJ/hop"
-    if blk == "engine" and macs:
+    if blk.startswith("engine") and macs:
         logic = e["fj_per_op"] * cyc / macs
         per = (f"{logic:.1f} fJ/MAC logic + {reads * sram / macs:.1f} SRAM "
                f"({reads} reads, {macs} MACs, {cyc} cycles)")

@@ -37,6 +37,8 @@
 | `tools/measure-sim.sh` | run the cell simulator over the four workloads and mesh sizes; report hops per operation and the share of energy spent on communication |
 | `tools/test-cell.sh` | run the AI layer on the RTL mesh (`rtl/cell`) from 2×2 to 8×8 and check every output, the link crossings and the MAC count against the simulator |
 | `tools/measure-cell.sh` | synthesise the cell's router and task engine onto ASAP7 in three clocking variants (none, register-group gates, plus block sleep gate) and report energy per hop, per MAC and per idle cycle |
+| `LANES="1 4 8 16" GATINGS=sleep BLOCKS=engine tools/measure-cell.sh` | the same for the vector engine (stage 6: one controller for L MACs) |
+| `tools/measure-sys.sh` | the reference weight-stationary systolic array (`rtl/ref/sys_array.v`) on ASAP7 with the same method, for batches 4/16/64 (`docs/pembanding.md`) |
 | `tools/fpga-cell.sh` | Vivado batch run for the Artix-7: one cell placed and routed (utilization, Fmax), and a mesh synthesised for utilization |
 | `tools/test-board.sh` | simulate the board design (runner, UART status line, mesh) for 4×4 and 7×7 and check that its runs pass |
 | `tools/test-kernel.sh` | simulate the stage-5 board design (`-DKERNEL`: `board_kernel.v` runs the script of `lautan-sim kernel-board`) for 8×8 and check that its runs pass |
