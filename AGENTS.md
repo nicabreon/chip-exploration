@@ -1,0 +1,30 @@
+# Working rules
+
+- **Language:** identifiers, file names and code comments in English;
+  document prose in Indonesian with English technical terms; address the
+  owner in Indonesian.
+- **Numbers:** label every number as measured (and how) or assumed (and from
+  where). Numbers from memory say so.
+- **Order:** answer the question that could kill the concept first (see the
+  stages in `README.md`); do not build features ahead of the gate they wait on.
+- **Checks run locally**; their results go in the commit message. No CI.
+- **Commits:** commit after each finished step. There is no remote yet; do not
+  create one or push anywhere without the owner's word.
+- **Licence:** not decided. No SPDX headers until the owner decides.
+- **`target/` is never committed.**
+- **Separate from AZK silicon:** do not copy files from `~/azk-silicon`; write
+  fresh ones here.
+
+## Tools
+
+| Tool | Where |
+| --- | --- |
+| yosys (yowasp), yosys-abc, iverilog 12 | `~/.local/opt/eda` (shared with AZK silicon) |
+| ASAP7 RVT TT Liberty | `~/.local/share/pdk/asap7` |
+| Vivado 2026.2 | Windows, `C:\AMDDesignTools\2026.2` (stage 4) |
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `tools/measure-energy.sh` | synthesise the router and the arithmetic units onto ASAP7, simulate the gate-level netlist with random data, and report energy per hop and per operation |

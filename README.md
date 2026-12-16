@@ -1,0 +1,39 @@
+# Lautan sel
+
+Lautan sel adalah konsep prosesor tanpa CPU pusat. Isinya jutaan sel kecil;
+setiap sel berisi memori, unit hitung, dan pemeriksa izin, dan hanya
+tersambung ke tetangganya. Program dipetakan sebagai graf *dataflow* ke ruang
+chip. Data besar diam di sel; data yang mengalir hanya berpindah ke sel
+terdekat.
+
+Dokumen konsepnya ada di claude.ai:
+[Prosesor impian: lautan sel](https://claude.ai/artifact/KPP3s2iE1zn9PMEGrrpZVz).
+
+Repositori ini terpisah dari AZK silicon dan hanya ada di mesin lokal (belum
+ada *remote*).
+
+## Status
+
+| Tahap | Isi | Status |
+| --- | --- | --- |
+| 0 | Folder, aturan kerja | Selesai |
+| 1 | Energi satu lompatan antar sel dibanding satu operasi hitung | Selesai: satu lompatan 100 µm ≈ 1,15× penjumlahan 32 bit, 1,3× MAC INT8 (`docs/energi-lompatan.md`) |
+| 2 | Simulator sel dalam Rust, empat pekerjaan uji; usulan gerbang: lompatan per operasi ≤ 0,25 untuk AI | Belum |
+| 3 | RTL satu sel, dibandingkan dengan simulator | Belum |
+| 4 | Nexys Video (Artix-7 XC7A200T): mesh sel di FPGA | Belum |
+| 5 | Kernel penata ruang mini | Belum |
+
+## Susunan
+
+| Folder | Isi |
+| --- | --- |
+| `rtl/` | Verilog-2005 yang diukur |
+| `tb/` | *Testbench* iverilog |
+| `tools/` | Skrip ukur |
+| `docs/` | Hasil ukur dan catatan rancangan |
+| `target/` | Keluaran alat; tidak di-commit |
+
+## Lisensi
+
+Belum ditentukan pemilik proyek. Sampai diputuskan, berkas tidak memakai
+kepala SPDX dan repositori tidak dibagikan.
