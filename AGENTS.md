@@ -39,6 +39,12 @@
 | `tools/measure-cell.sh` | synthesise the cell's router and task engine onto ASAP7 in three clocking variants (none, register-group gates, plus block sleep gate) and report energy per hop, per MAC and per idle cycle |
 | `LANES="1 4 8 16" GATINGS=sleep BLOCKS=engine tools/measure-cell.sh` | the same for the vector engine (stage 6: one controller for L MACs) |
 | `tools/measure-sys.sh` | the reference weight-stationary systolic array (`rtl/ref/sys_array.v`) on ASAP7 with the same method, for batches 4/16/64 (`docs/pembanding.md`) |
+| `tools/build-bench.sh` | builds the stage-6 B programs (`bench/`) for RV32I (`riscv64-unknown-elf-gcc`, installed from Ubuntu) and for the host, whose output is the expected checksum |
+| `tools/test-rv32.sh` | runs the three programs on the reference RV32I core (`rtl/ref/rv32_core.v`) and checks the checksums |
+| `tools/measure-rv32.sh` | the core on ASAP7 per program (slow: VCD of 2-5 GB per run; separate `OUT`s run in parallel) |
+| `tools/measure-dfpe.sh` | energy per node firing of the scalar dataflow cell (`rtl/cell/df_pe.v`) |
+| `python3 tools/dfmodel.py target/bench/P.bin target/bench/P.dis --hops H` | a program as a dataflow graph: firings, steers, tokens, cycles |
+| `python3 tools/compare-b.py` | the stage-6 B table from the three above |
 | `tools/fpga-cell.sh` | Vivado batch run for the Artix-7: one cell placed and routed (utilization, Fmax), and a mesh synthesised for utilization |
 | `tools/test-board.sh` | simulate the board design (runner, UART status line, mesh) for 4×4 and 7×7 and check that its runs pass |
 | `tools/test-kernel.sh` | simulate the stage-5 board design (`-DKERNEL`: `board_kernel.v` runs the script of `lautan-sim kernel-board`) for 8×8 and check that its runs pass |

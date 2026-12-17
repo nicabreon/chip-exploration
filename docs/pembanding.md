@@ -59,6 +59,115 @@ dengan *checksum* yang sama untuk L = 1, 2, 4, 8, 16. Syaratnya: n kelipatan
 L, dan akumulator awal serta alamat bobot sejajar L. Mesh dan papan masih
 memakai L = 1.
 
+## Hasil B: kode penuh keputusan, sel aliran data lawan CPU *in-order*
+
+Untuk pengurutan, tabel *hash*, dan pengurai teks, **lautan sel memakai
+2,8–3,7× energi dan ±15× luas logika inti RV32I *in-order* sederhana, dengan
+kecepatan setara (1 lompatan per token) sampai 1,5× lebih lambat (2
+lompatan).** Ini jawaban terukur untuk pertanyaan terbuka ke-5 di dokumen
+konsep: bagian umum konsep, dalam bentuk sel aliran data, lebih boros dari
+CPU biasa.
+
+### Cara ukur
+
+- Program: `bench/sort.c` (quicksort 512 bilangan), `bench/hash.c` (tabel
+  *hash* 1024 slot, 512 sisip, 1024 cari), `bench/parse.c` (CSV 160 baris).
+  RV32I tanpa kali/bagi, `-O2`, GCC 13.2. *Checksum* dari versi PC menjadi
+  jawaban yang harus sama di setiap mesin.
+- **CPU**: `rtl/ref/rv32_core.v`, lima tahap IF ID EX MEM WB, ditulis baru
+  untuk perbandingan ini: *forwarding* penuh, cabang diputus di EX dan
+  ditebak tidak diambil, *register file* dari *flip-flop*. Diukur seperti
+  sistolik (`tools/measure-rv32.sh`): netlist ASAP7, simulasi seluruh
+  program, energi dari *toggle*. Setiap ambil instruksi, *load*, dan *store*
+  dihargai satu baca SRAM 32 bit 16 KiB (230 fJ), sebagai *cache* L1 yang
+  selalu kena.
+- **Sel**: dua bagian.
+  1. Biaya satu penyalaan simpul diukur pada RTL `rtl/cell/df_pe.v`: sel
+     aliran data skalar dengan 32 slot tugas, penyimpan operan, antrean
+     siap, ALU, STEER, LOAD/STORE. Sel ini menjalankan graf perulangan
+     (`tb/tb_df_pe.v`, 20 penyalaan per iterasi) di netlist ASAP7
+     (`tools/measure-dfpe.sh`).
+  2. Jumlah penyalaan, token, dan waktu tiap program dihitung oleh
+     `tools/dfmodel.py`. Alat ini menjalankan biner yang sama instruksi demi
+     instruksi dan memperlakukannya sebagai graf:
+     - setiap instruksi satu penyalaan; lompatan tanpa syarat gratis;
+       konstanta dilipat ke *immediate*;
+     - nilai yang menyeberangi cabang melewati satu STEER per wilayah cabang
+       (sampai *post-dominator* langsungnya), seperti mesin aliran data
+       berbasis *steer*;
+     - nilai yang dibaca lebih dari dua kali butuh simpul salinan (sel punya
+       dua tujuan);
+     - memori berurutan menurut program lewat satu port, tanpa spekulasi.
+
+  *Checksum* model sama dengan program asli, dan jumlah instruksinya sama
+  dengan `instret` inti RTL.
+- Energi sel = penyalaan × 3.544 fJ + token × lompatan × 140 fJ (*router*
+  v0.2, `docs/kernel.md`) + operasi memori × 230 fJ. Tidak ada ambil
+  instruksi: graf diam di sel.
+
+### Hasil (keduanya *clock-gated*; `python3 tools/compare-b.py`)
+
+| Program | Mesin | Siklus | Waktu relatif | Operasi | nJ | Energi relatif | Luas logika |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| sort | RV32I *in-order* | 85.093 | 1,00 | 66.355 instruksi | 145 | 1,00 | 784 µm² |
+| sort | sel, 1 lompatan | 65.278 | 0,77 | 111.347 penyalaan (38.438 STEER) | 427 | **2,94** | 12.949 µm² (6 sel) |
+| sort | sel, 2 lompatan | 93.211 | 1,10 | sama | 455 | 3,13 | sama |
+| hash | RV32I *in-order* | 54.843 | 1,00 | 44.630 instruksi | 93 | 1,00 | 784 µm² |
+| hash | sel, 1 lompatan | 54.994 | 1,00 | 67.887 penyalaan (21.866 STEER) | 257 | **2,76** | 10.790 µm² (5 sel) |
+| hash | sel, 2 lompatan | 80.450 | 1,47 | sama | 272 | 2,93 | sama |
+| parse | RV32I *in-order* | 208.708 | 1,00 | 165.960 instruksi | 344 | 1,00 | 784 µm² |
+| parse | sel, 1 lompatan | 203.848 | 0,98 | 313.353 penyalaan (146.343 STEER) | 1.186 | **3,44** | 12.949 µm² (6 sel) |
+| parse | sel, 2 lompatan | 295.477 | 1,42 | sama | 1.258 | 3,66 | sama |
+
+Angka dasar:
+
+| Ukuran | RV32I | Sel `df_pe` |
+| --- | --- | --- |
+| Energi logika | 1,41–1,45 pJ/siklus; 1,77–1,83 pJ/instruksi (IPC 0,78–0,81) | 3,54 pJ/penyalaan (0,62 penyalaan/siklus) |
+| Tanpa *clock gating* | 3,44–3,59 pJ/instruksi | 12,0 pJ/penyalaan |
+| SRAM | 0,29–0,36 pJ/instruksi (ambil + *load*/*store*) | hanya *load*/*store* |
+| *Flip-flop* | 1.301 | 4.217 (tabel tugas 1.792 bit, operan 2.048 bit) |
+| Luas | 784 µm² satu inti | 1.842 µm² + *router* 316 µm² per 32 simpul |
+
+### Mengapa sel kalah
+
+1. **Lebih banyak kerja.** Tanpa penghitung program, setiap nilai yang hidup
+   melewati cabang harus di-STEER. Hasilnya 1,5–1,9 penyalaan per instruksi
+   CPU; pada pengurai teks, STEER saja hampir sama dengan jumlah instruksi.
+2. **Setiap penyalaan lebih mahal.** Satu penyalaan (3,5 pJ) mahal karena
+   simpul membaca entri tabel 56 bit dan dua operan dari penyimpan 32 slot,
+   lalu menulis token ke penyimpan lagi. CPU membaca *register file* yang
+   lebih kecil dan membayar ambil instruksi 230 fJ dari SRAM.
+3. **Program harus diam di sel.** 135–192 simpul statis memenuhi 5–6 sel.
+   CPU menyimpan 120 instruksi yang sama di SRAM, 480 byte.
+4. **Kecepatan tidak menolong.** Tanpa spekulasi, keputusan menunggu
+   predikat. Sel hanya setara inti *in-order* bila token rata-rata 1
+   lompatan, dan inti *out-of-order* lebih cepat lagi.
+
+Supaya energinya setara inti *in-order*, satu penyalaan harus ≤ ±1 pJ, atau
+3,5× lebih hemat dari `df_pe`. Untuk mendekati angka itu, tabel dan operan
+harus pindah ke SRAM (dan CPU mendapat perlakuan yang sama), dan
+STEER harus dipangkas dengan *compiler* aliran data sungguhan. Luasnya tetap
+kalah jauh.
+
+### Batas pengukuran ini
+
+- Sisi sel adalah **model berbiaya terukur**, bukan mesh sel aliran data
+  utuh dalam RTL. Biaya per penyalaan berasal dari RTL; jumlahnya dari jejak
+  program.
+- Model menguntungkan sel dalam beberapa hal:
+  - sel tak terbatas, tanpa antrean di *router*;
+  - simpul salinan tanpa tambahan waktu;
+  - 1 lompatan per token pada baris terbaik.
+- Model merugikan sel dalam hal lain:
+  - grafnya diturunkan dari biner yang dialokasikan untuk register CPU,
+    bukan dari *compiler* aliran data;
+  - memori diurutkan penuh.
+- Kedua RTL adalah rancangan pertama oleh penulis yang sama, dengan
+  penyimpanan *flip-flop*. Energi CPU belum memuat *cache miss*; untuk
+  program sekecil ini memang tidak ada.
+- Inti *out-of-order* (BOOM) belum diukur.
+
 ## Rencana awal
 
 ## Pertanyaan
