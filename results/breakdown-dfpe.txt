@@ -1,0 +1,12 @@
+total 2158.3 fJ per op (liberty model 2158.3); 0 flip-flops without a group; 214 nets not in the VCD
+| Group | registers fJ | logic fJ | total fJ | share | flip-flops | area um2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| firing stage: task entry read from the table | 70.4 | 432.3 | 502.6 | 23.3% | 57 | 207.9 |
+| firing stage: operands read from the store | 51.0 | 349.7 | 400.8 | 18.6% | 32 | 129.9 |
+| memory port | 41.7 | 355.2 | 396.9 | 18.4% | 32 | 138.7 |
+| operand store: waiting token values | 329.4 | 11.1 | 340.5 | 15.8% | 2048 | 620.0 |
+| output token: destination and value | 74.5 | 117.7 | 192.2 | 8.9% | 47 | 110.0 |
+| ready queue: tasks with all operands | 134.4 | 20.6 | 154.9 | 7.2% | 177 | 70.3 |
+| presence bits: which operands have arrived (matching) | 90.3 | 20.4 | 110.6 | 5.1% | 64 | 34.2 |
+| task table: the graph (kind, function, immediate, destinations) | 59.7 | 0.1 | 59.8 | 2.8% | 1760 | 531.5 |
+{"total_fj": 2158.32, "groups": {"firing stage: task entry read from the table": {"registers_fj": 70.35, "logic_fj": 432.3, "flip_flops": 57, "area_um2": 207.88}, "firing stage: operands read from the store": {"registers_fj": 51.04, "logic_fj": 349.72, "flip_flops": 32, "area_um2": 129.9}, "memory port": {"registers_fj": 41.67, "logic_fj": 355.22, "flip_flops": 32, "area_um2": 138.73}, "operand store: waiting token values": {"registers_fj": 329.41, "logic_fj": 11.08, "flip_flops": 2048, "area_um2": 619.95}, "output token: destination and value": {"registers_fj": 74.55, "logic_fj": 117.7, "flip_flops": 47, "area_um2": 110.01}, "ready queue: tasks with all operands": {"registers_fj": 134.35, "logic_fj": 20.56, "flip_flops": 177, "area_um2": 70.27}, "presence bits: which operands have arrived (matching)": {"registers_fj": 90.26, "logic_fj": 20.36, "flip_flops": 64, "area_um2": 34.22}, "task table: the graph (kind, function, immediate, destinations)": {"registers_fj": 59.68, "logic_fj": 0.08, "flip_flops": 1760, "area_um2": 531.48}}}

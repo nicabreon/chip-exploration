@@ -1,0 +1,11 @@
+[
+  ["(^|[\\\\$])(tab|two)(\\[|$)", "task table: the graph (kind, function, immediate, destinations)"],
+  ["(^|[\\\\$])(op0|op1)(\\[|$)", "operand store: waiting token values"],
+  ["^(p0|p1)$", "presence bits: which operands have arrived (matching)"],
+  ["(^|[\\\\$])(q|qh|qt)(\\[|$)", "ready queue: tasks with all operands"],
+  ["^(xv|xph|xe)$", "firing stage: task entry read from the table"],
+  ["^(xa|xb)$", "firing stage: operands read from the store"],
+  ["^res$", "ALU result"],
+  ["^(out_valid|out_dst|out_data)$", "output token: destination and value"],
+  ["^(mem_en|mem_we|mem_addr|mem_wdata|fire)$", "memory port"]
+]

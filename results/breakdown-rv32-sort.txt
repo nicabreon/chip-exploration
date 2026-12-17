@@ -1,0 +1,12 @@
+total 1492.6 fJ per op (liberty model 1492.6); 0 flip-flops without a group; 32 nets not in the VCD
+| Group | registers fJ | logic fJ | total fJ | share | flip-flops | area um2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| register-file read: two operands latched for EX | 94.9 | 551.0 | 645.8 | 43.3% | 64 | 250.8 |
+| execute: forwarding, ALU, result latched for MEM | 61.0 | 151.6 | 212.7 | 14.2% | 34 | 120.5 |
+| decode: immediate, ALU function, control bits | 109.9 | 41.1 | 151.0 | 10.1% | 64 | 31.6 |
+| register file: 31 x 32 flip-flops and their write | 132.1 | 11.5 | 143.7 | 9.6% | 992 | 300.5 |
+| PC: next fetch address, PC copied down the pipe | 86.3 | 25.7 | 112.0 | 7.5% | 65 | 29.2 |
+| memory/write-back: load alignment, result latched for write-back | 99.5 | 4.0 | 103.6 | 6.9% | 49 | 16.5 |
+| fetch port | 50.4 | 47.2 | 97.6 | 6.5% | 33 | 49.9 |
+| execute: load/store address and store data | 0.0 | 26.2 | 26.2 | 1.8% | 0 | 13.1 |
+{"total_fj": 1492.62, "groups": {"register-file read: two operands latched for EX": {"registers_fj": 94.88, "logic_fj": 550.95, "flip_flops": 64, "area_um2": 250.76}, "execute: forwarding, ALU, result latched for MEM": {"registers_fj": 61.03, "logic_fj": 151.64, "flip_flops": 34, "area_um2": 120.54}, "decode: immediate, ALU function, control bits": {"registers_fj": 109.86, "logic_fj": 41.1, "flip_flops": 64, "area_um2": 31.63}, "register file: 31 x 32 flip-flops and their write": {"registers_fj": 132.14, "logic_fj": 11.54, "flip_flops": 992, "area_um2": 300.5}, "PC: next fetch address, PC copied down the pipe": {"registers_fj": 86.33, "logic_fj": 25.7, "flip_flops": 65, "area_um2": 29.16}, "memory/write-back: load alignment, result latched for write-back": {"registers_fj": 99.53, "logic_fj": 4.04, "flip_flops": 49, "area_um2": 16.51}, "fetch port": {"registers_fj": 50.39, "logic_fj": 47.24, "flip_flops": 33, "area_um2": 49.9}, "execute: load/store address and store data": {"registers_fj": 0.0, "logic_fj": 26.24, "flip_flops": 0, "area_um2": 13.07}}}

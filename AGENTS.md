@@ -48,6 +48,7 @@
 | `tools/measure-dfpe.sh` | energy per node firing of the scalar dataflow cell (`rtl/cell/df_pe.v`) |
 | `python3 tools/dfmodel.py target/bench/P.bin target/bench/P.dis --hops H` | a program as a dataflow graph: firings, steers, tokens, cycles |
 | `python3 tools/compare-b.py` | the stage-6 B table from the three above |
+| `tools/measure-breakdown.sh` | energy of the clock-gated RV32I core (sort) and dataflow cell split by part of the circuit (`tools/breakdown.py`, groups in `tools/groups-*.json`): each register group plus the logic that feeds it |
 | `tools/measure-alu.sh` | the bare RV32I ALU (`rtl/ref/alu_stage.v`) between registers, random operands: the "compute" share of an instruction (463 fJ on ASAP7) |
 | `tools/fpga-cell.sh` | Vivado batch run for the Artix-7: one cell placed and routed (utilization, Fmax), and a mesh synthesised for utilization |
 | `tools/test-board.sh` | simulate the board design (runner, UART status line, mesh) for 4×4 and 7×7 and check that its runs pass |

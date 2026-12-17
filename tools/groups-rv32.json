@@ -1,0 +1,10 @@
+[
+  ["^(pc_f|pc_d|pc_e|valid_d)$", "PC: next fetch address, PC copied down the pipe"],
+  ["^(rv1_e|rv2_e)$", "register-file read: two operands latched for EX"],
+  ["(^|[\\\\$])rf(\\[|$)", "register file: 31 x 32 flip-flops and their write"],
+  ["^(imm_e|fn_e|f3_e|rd_e|rs1_e|rs2_e|reg_e|valid_e|ld_e|st_e|br_e|jal_e|jalr_e|lui_e|auipc_e|wen_e)$", "decode: immediate, ALU function, control bits"],
+  ["^(alu_m|lo_m)$", "execute: forwarding, ALU, result latched for MEM"],
+  ["^(dmem_addr|dmem_wdata|dmem_we|dmem_en)$", "execute: load/store address and store data"],
+  ["^(valid_m|wen_m|ld_m|rd_m|f3_m|valid_w|wen_w|rd_w|res_w)$", "memory/write-back: load alignment, result latched for write-back"],
+  ["^(imem_addr|imem_en|retire)$", "fetch port"]
+]

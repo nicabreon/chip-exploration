@@ -13,7 +13,7 @@ The main evidence was measured on the ASAP7 (7 nm) standard-cell library, by gat
 - A systolic array, whose per-operation decisions are "burned" into its wiring, sits only 17% above a bare MAC: 259 fJ against 221 fJ per MAC. A vector cell that still has a controller per step sits 47% above it (323 fJ).
 - A dataflow cell built to replace a CPU uses 2.8–3.7× the energy of an in-order CPU core on the same programs, because every decision becomes an expensive STEER firing.
 
-The common belief that "moving data costs more than computing" still holds. These results sharpen it: in CPUs and GPUs, most of the costly movement happens inside the core (instruction fetch, register file, pipeline), because each operation has to be decided one by one. The rest is DRAM.
+The common belief that "moving data costs more than computing" still holds. These results sharpen it: in CPUs and GPUs, most of the costly movement happens inside the core (instruction fetch, register file, pipeline), because each operation has to be decided one by one. The rest is DRAM. Taken apart gate by gate, the largest single cost is choosing one item out of many for every operation: the multiplexers that pick an instruction's two operands out of 31 registers use 36% of its energy, three times its ALU.
 
 ## The common belief and the question tested
 
@@ -66,6 +66,55 @@ Energy per unit of work, fJ (the report draws this as a stacked bar chart):
 CPU compute = 32-bit ALU with random operands (upper bound). Vector-cell hops (2–15 fJ/MAC) are not included. Measured on ASAP7 7 nm with Yosys, Icarus and `tools/liberty.py`; SRAM from CACTI 16 KiB, scaled; commits `30014c3` and `c8e0735`.
 
 "Deciding" covers everything that is not compute, data memory or network: the per-step controller and accumulators in the cells; instruction fetch, decode, *register file*, pipeline and control in the CPU; STEER firings, copies and token matching in the dataflow cell. For general code the numbers come from the sort program; the hash table and the text parser give a similar split.
+
+## Where exactly, and how
+
+"Deciding" is still a vague word, so the two netlists were taken apart. Every flip-flop was traced back to the register it implements, and every logic gate to the registers it feeds; the energy of each gate in the real simulation was then added to its part (`tools/measure-breakdown.sh`, `tools/breakdown.py`). The largest single cost in both machines is the same thing: a circuit that **chooses one item out of many**, for every operation.
+
+Energy by part of the circuit, fJ (the report draws this as a bar chart). In-order RV32I core, per instruction of the sort program, 2,276 fJ in total:
+
+| Part | Mechanism | fJ | Share |
+| --- | --- | --- | --- |
+| Pick 2 operands of 31 registers (read muxes) | selecting | 828 | 36% |
+| Fetch the instruction (SRAM read) | instruction | 295 | 13% |
+| Forwarding muxes + ALU | compute | 273 | 12% |
+| Program counter, fetch address | instruction | 269 | 12% |
+| Decode: immediate, function, control | instruction | 194 | 9% |
+| Register file: hold 31 values, write one | storing and copying | 184 | 8% |
+| Copy result into MEM/WB registers | storing and copying | 133 | 6% |
+| Data SRAM (loads, stores) | storing and copying | 66 | 3% |
+| Load/store address | compute | 34 | 1% |
+
+Dataflow cell, per firing, 3,460 fJ in total:
+
+| Part | Mechanism | fJ | Share |
+| --- | --- | --- | --- |
+| Pick the task entry, 1 of 32 (56 bits) | selecting | 806 | 23% |
+| Pick its operands, 1 of 32 | selecting | 643 | 19% |
+| Memory address adder (runs every firing) | compute | 636 | 18% |
+| Operand store: write waiting tokens | storing and copying | 546 | 16% |
+| ALU + output token | compute | 308 | 9% |
+| Ready queue | scheduling and matching | 248 | 7% |
+| Presence bits (matching) | scheduling and matching | 177 | 5% |
+| Task table: hold the graph | storing and copying | 96 | 3% |
+
+Each part is the flip-flops of one register group plus the logic that computes what they will hold. Clock-gated netlists, ASAP7 7 nm; instruction fetch and data SRAM at 230 fJ per 32-bit access. The simulation has zero delay, so glitches, which multiplexer trees have many of, are not counted. The totals differ from the earlier measurement by 2–5%, within ABC's run-to-run spread.
+
+Follow one instruction, `add x5, x6, x7`, through the in-order core:
+
+1. **Which instruction?** The program counter is incremented and the 32-bit instruction is read from SRAM (295 + 269 fJ).
+2. **What does it say?** Decode extracts the immediate, the ALU function and the control bits, and latches them (194 fJ).
+3. **Where are its operands?** x6 and x7 must be picked out of 31 registers. Physically that is two trees of multiplexers, each 32 bits wide and 31 inputs deep: about 2,000 gates. The register numbers change with almost every instruction, so a different path through both trees switches every cycle (828 fJ). This is the largest item in the core: three times the ALU.
+4. **Compute.** Forwarding muxes and the ALU, on the program's real operands: 273 fJ, less than the 463 fJ measured with random operands.
+5. **Carry the result back.** The result is copied into the EX/MEM and MEM/WB registers and written into the register file (133 + 184 fJ).
+
+The operands travel a few tens of micrometres in total. What costs is that they must be **chosen** out of a shared store, **told** by an instruction where to come from and go to, and **copied** stage by stage so that one ALU can serve every instruction in turn. That is the price of generality: the more places a value could come from, the bigger the tree that picks it, and that tree switches on every operation.
+
+The dataflow cell has no program counter and no register file, yet it pays the same price in another form. Each firing picks its task entry out of 32 (806 fJ) and its operands out of 32 slots (643 fJ): 42% of the firing goes to choosing. Matching and the ready queue add 12%. Its memory address adder also runs on every firing, used or not (636 fJ), a fault of this design that clock gating could remove; even without it, choosing stays the largest share.
+
+A systolic array has no such tree. Each processing element takes its operand from one fixed neighbour on one fixed wire, so there is nothing to choose and nothing to tell it. Its "data movement" is one register per hop, which is the 135–140 fJ a hop costs. That is why it reaches 259 fJ per MAC.
+
+So the sharper statement is: **what costs energy is choosing, every operation, one item out of many: the instruction, the register, the task, the operand.** A fixed wire to a neighbour chooses nothing, and it is cheap.
 
 ## Four comparisons that support the thesis
 
@@ -127,7 +176,7 @@ So the common belief is right for **far** movement: across the die (millimetres)
 
 1. **Computing is cheap.** An INT8 MAC costs 221 fJ, a 32-bit ALU with its registers ≤ 463 fJ (7 nm, measured).
 2. **Carrying data to a neighbour is cheap too.** One hop of about 100 µm costs 135–140 fJ, about one operation.
-3. **What costs is deciding per operation.** Instruction fetch, decode, *register file*, pipeline and control in a CPU; STEERs and token matching in a dataflow machine; a per-step controller in a cell. In the RV32I core this is ±76% of the energy per instruction. Instruction and operand fetch are indeed "data movement", but they happen because each operation must be decided on its own.
+3. **What costs is deciding per operation.** Instruction fetch, decode, *register file*, pipeline and control in a CPU; STEERs and token matching in a dataflow machine; a per-step controller in a cell. In the RV32I core this is ±76% of the energy per instruction, and its largest part is choosing: the read multiplexers of the register file alone take 36%. Instruction and operand fetch are indeed "data movement", but they happen because each operation must be decided on its own.
 4. **And carrying data far.** Across the die (±100 fJ per bit per mm) and off-chip to DRAM (640 pJ per word, Dally). This is data movement in the true sense.
 
 The recipe follows: make one decision carry many operations (SIMD, Tensor Cores, systolic arrays, vector lanes); keep data as close as possible; avoid DRAM.

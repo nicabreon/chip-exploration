@@ -72,6 +72,7 @@ energy. "Gated" means Yosys `clockgate` inserted ASAP7 ICG cells.
 | RV32I core 1.77–1.83 pJ logic per instruction, 784 µm² (gated) | `tools/measure-rv32.sh` (slow: a 2–5 GB VCD per program; set separate `OUT=` to run programs in parallel) | gated fJ per cycle × cycles / instructions | `results/rv32-energy.txt` |
 | Dataflow cell 3,544 fJ per firing, 1,842 µm² | `tools/measure-dfpe.sh` | gated 2210.16 fJ per cycle × 6414 cycles / 4000 firings | `results/df-pe.txt` |
 | Dataflow graphs: firings, STEERs, tokens; cells 2.8–3.7× the core's energy | `python3 tools/compare-b.py` (needs the two lines above and `tools/build-bench.sh`) | table with 1 and 2 hops a token | `results/compare-b.txt` |
+| Energy by part: register-file read muxes 36% of an RV32I instruction (sort); choosing the task entry and operands 42% of a dataflow firing | `tools/measure-breakdown.sh` (about 10 minutes; netlists as above but with register names kept) | RV32I 1492.6 fJ per cycle, of which register-file read 645.8; dataflow cell 2158.3 fJ per cycle, of which task entry 502.6 and operands 400.8 | `results/breakdown-rv32-sort.txt`, `results/breakdown-dfpe.txt` |
 | SRAM 230 fJ per 32-bit read, 540 fJ per 128-bit read | `tools/measure-sram.sh` (needs CACTI) | 22 nm CACTI scaled to 7 nm, see `docs/energi-sram.md` | `results/sram.txt` |
 
 The energy ledger in the report splits the sort program's numbers as
