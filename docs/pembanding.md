@@ -160,8 +160,8 @@ banyak 21%, data di SRAM ±3%, dan ±76% adalah biaya memutuskan: ambil
 instruksi, dekode, *register file*, pipa, dan kendali. Pada sel aliran data,
 porsi memutuskan ±85%.
 
-Laporan "Yang mahal adalah keputusan, bukan perpindahan data" (dokumen
-Claude, https://claude.ai/artifact/TAQrfHTxsUM3NPCupYGNL4) merangkum
+Laporan "What costs energy is deciding, not moving data" (dokumen Claude,
+berbahasa Inggris, https://claude.ai/artifact/TAQrfHTxsUM3NPCupYGNL4) merangkum
 tahap 1–6 dengan angka CPU dan GPU dari sumber terbit.
 
 ### Batas pengukuran ini
