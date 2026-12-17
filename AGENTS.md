@@ -1,27 +1,30 @@
 # Working rules
 
 - **Language:** identifiers, file names and code comments in English;
-  document prose in Indonesian with English technical terms; address the
-  owner in Indonesian.
+  `README.md`, `VERIFY.md` and `docs/report.md` in English; the stage notes
+  in `docs/` in Indonesian with English technical terms; address the owner
+  in Indonesian.
 - **Numbers:** label every number as measured (and how) or assumed (and from
   where). Numbers from memory say so.
 - **Order:** answer the question that could kill the concept first (see the
   stages in `README.md`); do not build features ahead of the gate they wait on.
 - **Checks run locally**; their results go in the commit message. No CI.
-- **Commits:** commit after each finished step. There is no remote yet; do not
-  create one or push anywhere without the owner's word.
-- **Licence:** not decided. No SPDX headers until the owner decides.
-- **`target/` is never committed.**
+- **Commits:** commit after each finished step. The remote is the public
+  repository `nicabreon/cost-of-deciding`; push only with the owner's word.
+- **Licence:** Apache-2.0. Every new source file starts with
+  `SPDX-License-Identifier: Apache-2.0` (after the shebang line).
+- **`target/` is never committed.** Measurement outputs that back a claim
+  are copied to `results/` and listed in `VERIFY.md`.
 - **Verilog:** `cell` is a reserved word (Verilog configurations); the cell
   module is `cell_top`.
-- **Separate from AZK silicon:** do not copy files from `~/azk-silicon`; write
-  fresh ones here.
+- **Separate from other projects:** do not copy files from other
+  repositories on this machine; write fresh ones here.
 
 ## Tools
 
 | Tool | Where |
 | --- | --- |
-| yosys (yowasp), yosys-abc, iverilog 12 | `~/.local/opt/eda` (shared with AZK silicon) |
+| yosys (yowasp), yosys-abc, iverilog 12 | `~/.local/opt/eda` |
 | ASAP7 RVT TT Liberty | `~/.local/share/pdk/asap7` |
 | Rust (cargo, clippy, rustfmt) | `~/.cargo/bin`; the simulator has no external crates |
 | CACTI 7 (commit `1ffd8df`) | `~/.local/src/cacti`, built with `make`; not in the repository (its licence forbids selling it) |
@@ -45,7 +48,7 @@
 | `tools/measure-dfpe.sh` | energy per node firing of the scalar dataflow cell (`rtl/cell/df_pe.v`) |
 | `python3 tools/dfmodel.py target/bench/P.bin target/bench/P.dis --hops H` | a program as a dataflow graph: firings, steers, tokens, cycles |
 | `python3 tools/compare-b.py` | the stage-6 B table from the three above |
-| `rtl/ref/alu_stage.v` + `tb/tb_alu_stage.v` | the bare RV32I ALU between registers, random operands: the "compute" share of an instruction (463 fJ on ASAP7; steps as in `tools/measure-dfpe.sh`) |
+| `tools/measure-alu.sh` | the bare RV32I ALU (`rtl/ref/alu_stage.v`) between registers, random operands: the "compute" share of an instruction (463 fJ on ASAP7) |
 | `tools/fpga-cell.sh` | Vivado batch run for the Artix-7: one cell placed and routed (utilization, Fmax), and a mesh synthesised for utilization |
 | `tools/test-board.sh` | simulate the board design (runner, UART status line, mesh) for 4×4 and 7×7 and check that its runs pass |
 | `tools/test-kernel.sh` | simulate the stage-5 board design (`-DKERNEL`: `board_kernel.v` runs the script of `lautan-sim kernel-board`) for 8×8 and check that its runs pass |

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Energy from operation, hop and memory-read counts.
 //!
 //! Operations and hops use the stage 1 numbers (docs/energi-lompatan.md:

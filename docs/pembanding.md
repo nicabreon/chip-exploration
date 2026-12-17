@@ -153,16 +153,16 @@ kalah jauh.
 ### Neraca: berapa yang benar-benar menghitung
 
 `rtl/ref/alu_stage.v` adalah ALU inti RV32I saja, di antara register masuk dan
-keluar. Diukur dengan fungsi dan operan 32 bit acak (`tb/tb_alu_stage.v`),
+keluar. Diukur (`tools/measure-alu.sh`) dengan fungsi dan operan 32 bit acak,
 hasilnya 463 fJ per operasi dan 104 µm². Itu batas atas, karena data program
 berubah lebih sedikit. Dari ±2,2 pJ per instruksi RV32I, hitung paling
 banyak 21%, data di SRAM ±3%, dan ±76% adalah biaya memutuskan: ambil
 instruksi, dekode, *register file*, pipa, dan kendali. Pada sel aliran data,
 porsi memutuskan ±85%.
 
-Laporan "What costs energy is deciding, not moving data" (dokumen Claude,
-berbahasa Inggris, https://claude.ai/artifact/TAQrfHTxsUM3NPCupYGNL4) merangkum
-tahap 1–6 dengan angka CPU dan GPU dari sumber terbit.
+Laporan "What costs energy is deciding, not moving data" (`docs/report.md`,
+berbahasa Inggris) merangkum tahap 1–6 dengan angka CPU dan GPU dari sumber
+terbit; `VERIFY.md` memetakan tiap angkanya ke perintah yang menghasilkannya.
 
 ### Batas pengukuran ini
 

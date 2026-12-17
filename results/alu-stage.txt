@@ -1,0 +1,1 @@
+cycles 4000 checksum 62dd6e26 {"cells": 1083, "area_um2": 103.98, "cycles": 4000, "ops_per_cycle": 1, "fj_per_op": 463.24, "switching_fj": 239.12, "internal_fj": 224.04, "leakage_fj": 0.0807, "clock_pins_fj": 138.77, "registers_fj": 200.79, "flip_flops": 100, "clock_gates": 0, "clock_gates_fj": 0.0, "ungated_flip_flops": 100, "nets_without_toggles": 0}

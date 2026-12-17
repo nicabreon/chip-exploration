@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Reference in-order CPU for stage 6 B (docs/pembanding.md): RV32I, the
 // classic five stages IF ID EX MEM WB, written fresh for the comparison.
 //

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Shared by the stage-6 B programs (docs/pembanding.md). Each program makes
 // its own data with a fixed xorshift seed and ends by reporting one
 // checksum: on the host (-DHOST) it prints it, on the RV32 core it stores it

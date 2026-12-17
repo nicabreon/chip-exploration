@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Hash table with open addressing (linear probing), 1024 slots: insert 512
 // random keys, then look up 1024 keys, half of them present. Pointer-like
 // indexing into a table, unpredictable branches.

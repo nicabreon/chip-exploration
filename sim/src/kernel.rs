@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! The mini space-sharing kernel (stage 5, docs/kernel.md).
 //!
 //! The kernel gives programs regions of cells, not slices of time. Its

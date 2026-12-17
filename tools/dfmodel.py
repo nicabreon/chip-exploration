@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Dataflow model of the stage-6 B programs on the sea of cells
 (docs/pembanding.md).
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Clock gate for a whole block (stage 3): gclk runs only while en is high,
 // so a block with nothing to do takes no clock at all. A latch open while
 // clk is low holds en, so gclk has no glitches (an integrated clock gate).

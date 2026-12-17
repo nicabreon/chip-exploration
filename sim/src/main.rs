@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `lautan-sim [sweep]`: runs the four workloads over mesh sizes, checks every
 //! result against its reference, and prints Markdown tables of hops per
 //! operation and where the energy goes: operations, hops between cells, and

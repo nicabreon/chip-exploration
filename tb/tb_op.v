@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Drives a gate-level arithmetic unit (add32, mac8, mac32) with random
 // operands at 1 GHz and dumps its top-level nets for the energy count.
 // Defines: NET (module name), VCD (dump file), CYCLES (measured cycles).

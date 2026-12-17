@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Run the stage-6 B programs on the reference RV32I core (RTL) and check each
 # checksum against the host build's. Env: PROGS (default "sort hash parse").
 set -euo pipefail

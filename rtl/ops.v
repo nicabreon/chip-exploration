@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Arithmetic units a cell could run, each with registered operands and a
 // registered result, so that their energy is counted the same way as the
 // router's (register in, logic, register out). One operation per cycle.

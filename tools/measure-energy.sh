@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Energy of one hop between cells against one arithmetic operation (stage 1,
 # docs/energi-lompatan.md).
 #

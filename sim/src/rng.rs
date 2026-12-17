@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Deterministic test data: xorshift64*, so a run is the same on every machine.
 
 pub struct Rng(u64);

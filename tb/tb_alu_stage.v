@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Feeds rtl/ref/alu_stage.v one operation a cycle: random functions and
 // random 32-bit operands, which toggle more than a program's data, so the
 // energy is an upper bound for the ALU's share. Prints: cycles checksum.

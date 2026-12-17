@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Simulates the stage 5 board design (rtl/board with KERNEL, on rtl/cell)
 # with iverilog for each mesh size in SIZES: the kernel's script of
 # `lautan-sim kernel-board`, run RUNS times, every run checked

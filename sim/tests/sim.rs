@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 use lautan_sim::engine::{self, Config};
 use lautan_sim::graph::{Class, Graph, Op, C64};
 use lautan_sim::mesh::Mesh;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Radix-2 decimation-in-time FFT of n complex points (64 bits each: two
 //! 32-bit halves).
 //!

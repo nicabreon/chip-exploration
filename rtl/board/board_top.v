@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Top level for the Nexys Video (stage 4, docs/papan.md): the board runner
 // on a P x P cell mesh, a status line on the USB-UART and status LEDs.
 //

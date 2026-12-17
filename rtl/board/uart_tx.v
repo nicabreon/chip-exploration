@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // UART transmitter, 8 data bits, no parity, one stop bit. DIV clock cycles
 // per bit (50 MHz / 115200 baud = 434).
 module uart_tx #(

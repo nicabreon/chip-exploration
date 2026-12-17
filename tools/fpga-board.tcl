@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Vivado batch script for tools/fpga-board.sh: builds the bitstream of
 # rtl/board/board_top.v for the Nexys Video, and (with "program") loads it
 # into the FPGA over JTAG. Loading goes to the FPGA's configuration memory

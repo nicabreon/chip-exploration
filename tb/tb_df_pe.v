@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Testbench for the scalar dataflow cell (rtl/cell/df_pe.v): one cell runs a
 // loop graph whose tokens come back to itself, N iterations of
 //   i1 = i + z (z = 1, made from s so the counter waits for the

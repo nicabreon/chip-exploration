@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `y = a * x + b` over a vector spread evenly across all cells. `x` never
 //! moves; `a` and `b` start in cell 0 and are multicast once to every cell.
 

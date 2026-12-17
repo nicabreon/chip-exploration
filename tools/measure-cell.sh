@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Energy of the RTL cell's router and task engine on ASAP7 (stage 3,
 # docs/sel-rtl.md), in three clocking variants:
 #   plain  no clock gating

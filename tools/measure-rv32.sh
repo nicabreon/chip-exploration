@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Energy and area of the reference RV32I core (rtl/ref/rv32_core.v, stage 6
 # B, docs/pembanding.md) on ASAP7, with the method of tools/measure-sys.sh:
 # yosys maps it onto ASAP7 (RVT, typical corner), iverilog runs the netlist

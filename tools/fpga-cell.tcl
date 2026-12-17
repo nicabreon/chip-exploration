@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Vivado batch script for tools/fpga-cell.sh: out-of-context synthesis of
 # the RTL cell for the Artix-7 on the Nexys Video (XC7A200T-1SBG484C).
 #

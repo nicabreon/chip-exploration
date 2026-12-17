@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Reference for stage 6 (docs/pembanding.md): a weight-stationary systolic
 // array of N x N INT8 multiply-accumulate PEs, the way a TPU's matrix unit
 // works. Written here for the comparison, measured with the same flow as the

@@ -1,0 +1,13 @@
+Cell: 3544 fJ per firing (gated), 1842.04 um2 + router 316.05 um2; hop 140 fJ; SRAM 32-bit 230 fJ
+
+| Program | Machine | cycles | relative time | operations | nJ | relative energy | logic area um2 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| sort | RV32I in-order | 85093 | 1.00 | 66355 instructions | 145.4 | 1.00 | 784 |
+| sort | cells, 1 hop | 65278 | 0.77 | 111347 firings (38438 steer, 8242 copy) | 426.9 | 2.94 | 12949 (6 cells) |
+| sort | cells, 2 hops | 93211 | 1.10 | 111347 firings (38438 steer, 8242 copy) | 454.9 | 3.13 | 12949 (6 cells) |
+| hash | RV32I in-order | 54843 | 1.00 | 44630 instructions | 92.8 | 1.00 | 784 |
+| hash | cells, 1 hop | 54994 | 1.00 | 67887 firings (21866 steer, 2302 copy) | 256.6 | 2.76 | 10790 (5 cells) |
+| hash | cells, 2 hops | 80450 | 1.47 | 67887 firings (21866 steer, 2302 copy) | 271.6 | 2.93 | 10790 (5 cells) |
+| parse | RV32I in-order | 208708 | 1.00 | 165960 instructions | 344.3 | 1.00 | 784 |
+| parse | cells, 1 hop | 203848 | 0.98 | 313353 firings (146343 steer, 12888 copy) | 1185.9 | 3.44 | 12949 (6 cells) |
+| parse | cells, 2 hops | 295477 | 1.42 | 313353 firings (146343 steer, 12888 copy) | 1258.4 | 3.66 | 12949 (6 cells) |

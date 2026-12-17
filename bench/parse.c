@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Parse a CSV text of unsigned decimal fields: sum every line, count lines
 // and fields, report a checksum. A byte-by-byte state machine: the most
 // sequential of the three. The text is built first, from random numbers,

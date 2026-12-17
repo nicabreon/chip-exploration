@@ -1,0 +1,17 @@
+What costs energy is deciding, not moving data (lautan sel)
+Copyright 2026 nicabreon
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party material and tools:
+
+- fpga/nexys-video.xdc: pin numbers and I/O standards taken from Digilent's
+  Nexys-Video-Master.xdc (https://github.com/Digilent/digilent-xdc), which
+  Digilent publishes under the MIT licence.
+- The ASAP7 standard-cell library is not included. The measurement scripts
+  read its Liberty files from a local directory; see VERIFY.md for where
+  they come from. ASAP7 is distributed by its authors under its own licence.
+- CACTI 7 is not included (its licence forbids selling it). Only its output
+  files under results/ are kept here.
+- The figures from other authors quoted in docs/report.md belong to their
+  sources, which the report links.

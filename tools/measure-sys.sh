@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Energy and area of the reference systolic array (rtl/ref/sys_array.v,
 # stage 6, docs/pembanding.md) on ASAP7, with the method of
 # tools/measure-cell.sh: yosys maps it onto ASAP7 (RVT, typical corner,

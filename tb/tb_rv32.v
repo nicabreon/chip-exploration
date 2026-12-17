@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Testbench for the reference RV32I core (rtl/ref/rv32_core.v): one 64 KiB
 // memory loaded from PROG (32-bit hex words) behind two synchronous ports.
 // The run ends when the program stores its checksum to 0x10000.

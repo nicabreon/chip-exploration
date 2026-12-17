@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The bare compute of one RV32I instruction, for the energy ledger of stage
 // 6 (docs/pembanding.md): the ALU of rtl/ref/rv32_core.v between an input
 // and an output register, nothing else. What rv32_core spends beyond this

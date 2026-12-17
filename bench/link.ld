@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* One 64 KiB memory at 0: code, then data, stack at the top. The store
    address 0x10000 (outside it) ends the run. */
 MEMORY { ram (rwx) : ORIGIN = 0, LENGTH = 64K }

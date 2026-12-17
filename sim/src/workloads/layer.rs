@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! One fully connected layer of INT8 inference, `Y = W X`, with the weights
 //! stationary. `W` is m x k, `X` is k x batch.
 //!

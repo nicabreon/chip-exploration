@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Runs board_top in simulation with a fast UART, decodes the status lines
 // it sends and checks that at least RUNS runs have passed. Needs the image
 // of `lautan-sim rtl-layer` (params.vh on the include path, hex files in the

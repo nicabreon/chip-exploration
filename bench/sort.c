@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Sort 512 random 32-bit integers with quicksort (recursive, Lomuto
 // partition, middle pivot), then check the order. Branch-heavy, data-
 // dependent comparisons.

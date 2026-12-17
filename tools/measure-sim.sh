@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Hops per operation for the four workloads of stage 2
 # (docs/simulasi-sel.md). Runs the cell simulator over mesh sizes; every
 # result is checked against its reference and every hop count against its

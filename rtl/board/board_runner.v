@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Runs the AI layer image of `lautan-sim rtl-layer` on a P x P cell_mesh
 // over and over, and checks every run (stage 4, docs/papan.md).
 //

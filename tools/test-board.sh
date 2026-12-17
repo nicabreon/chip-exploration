@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Simulates the board design (rtl/board on rtl/cell) with iverilog for each
 # mesh size in SIZES, as tools/fpga-board.sh will build it, and checks that
 # RUNS runs pass (stage 4, docs/papan.md).

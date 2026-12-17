@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Stage 4 on the Nexys Video (docs/papan.md), run from WSL with Vivado on
 # the Windows side.
 #

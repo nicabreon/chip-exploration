@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Drives one cell_engine at 1 GHz for the energy count and dumps its
 // top-level nets. The SRAM is modelled here (its energy comes from CACTI,
 // docs/energi-sram.md). Defines: VCD (dump file), MODE.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Router of one cell (cell v0.2; v0 in stage 3).
 //
 // Ports: 0 local (the cell's engine), 1 east, 2 west, 3 south, 4 north.

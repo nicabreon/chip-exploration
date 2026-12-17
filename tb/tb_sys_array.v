@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Drives sys_array at 1 GHz for the energy count (tools/measure-sys.sh).
 // TILES tiles of random INT8 weights, BATCH random INT8 vectors through each;
 // every result is checked against the sum computed here.

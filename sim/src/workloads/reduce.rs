@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Sum of a vector spread evenly across all cells. Each cell sums its own
 //! part; the partial sums are then added along every row towards x = 0 and
 //! up column 0 towards cell 0. The graph fixes the order of the additions,

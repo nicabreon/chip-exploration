@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // A W x H mesh of cells (stage 3; cell v0.2 since stage 5). Cell (x, y) has index y*W + x.
 // The host injects tokens into the north ports of the top row (hin_*[x]
 // feeds cell (x, 0)). The other links at the edge are tied off: nothing

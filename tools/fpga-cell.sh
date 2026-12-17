@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Synthesis of the RTL cell for the Nexys Video's Artix-7 with Vivado on the
 # Windows side (stage 3, docs/sel-rtl.md). Runs from WSL: copies rtl/cell to
 # a Windows temporary folder, runs tools/fpga-cell.tcl in batch mode, and

@@ -1,0 +1,94 @@
+# Verifying the numbers
+
+Every number in [docs/report.md](docs/report.md) that is marked as measured
+comes from a script in `tools/`. This file lists, for each claim, the
+command, what it checks along the way, and the value it gave on the
+author's machine. The raw outputs are in [results/](results/). Scripts write
+into `target/`, which is not committed.
+
+Expect small differences: ABC's technology mapping is not bit-exact across
+builds, and the author saw about ±10–15% between runs that changed
+unrelated logic. Ratios between designs are more stable than absolute
+numbers. Functional results (checksums, cycle counts, MAC counts) must
+match exactly.
+
+## Tools
+
+The measurements ran on Ubuntu 24.04 (WSL2), 16 cores, 7 GB RAM.
+
+| Tool | Version used | Needed for |
+| --- | --- | --- |
+| Yosys (with `yosys-abc`) | 0.71 (YoWASP build) | every energy measurement |
+| Icarus Verilog | 12.0 (Ubuntu package `iverilog`) | every simulation |
+| Python | 3.12, standard library only | `tools/liberty.py`, `tools/dfmodel.py`, `tools/compare-b.py` |
+| RISC-V GCC | 13.2 (Ubuntu package `gcc-riscv64-unknown-elf`) | the three test programs |
+| Host GCC | any | expected checksums of the test programs |
+| Rust | stable (1.100 used), no external crates | the cell simulator, `tools/test-cell.sh` |
+| CACTI 7 | HewlettPackard/cacti, commit `1ffd8df` | SRAM energy only (`tools/measure-sram.sh`) |
+| Vivado | 2026.2 | FPGA stages only (not needed for the report) |
+
+The scripts call `yosys`, `yosys-abc`, `iverilog`, `vvp` and
+`riscv64-unknown-elf-gcc` from `PATH`.
+
+**ASAP7 cell library.** Not included here; it is distributed by the ASAP7
+authors under its own licence. The scripts read the RVT, typical-corner NLDM
+Liberty files from `$PDK_DIR/asap7` (default `~/.local/share/pdk/asap7`).
+The files used, from `flow/platforms/asap7/lib/NLDM` of
+[OpenROAD-flow-scripts](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts),
+uncompressed:
+
+```
+asap7sc7p5t_AO_RVT_TT_nldm_211120.lib
+asap7sc7p5t_INVBUF_RVT_TT_nldm_220122.lib
+asap7sc7p5t_OA_RVT_TT_nldm_211120.lib
+asap7sc7p5t_SEQ_RVT_TT_nldm_220123.lib
+asap7sc7p5t_SIMPLE_RVT_TT_nldm_211120.lib
+```
+
+## Functional checks first
+
+These run in seconds to minutes and must all pass before any energy number
+means anything.
+
+| Command | Passes when |
+| --- | --- |
+| `cd sim && cargo test --release` | all tests pass |
+| `tools/test-cell.sh` | the RTL mesh (2×2 to 8×8) gives the simulator's outputs, link crossings and MAC counts |
+| `tools/build-bench.sh` | builds `target/bench/{sort,hash,parse}` for RV32I and the host; expected checksums `2ea0deea`, `d909ba74`, `33bbb7d0` |
+| `tools/test-rv32.sh` | the RV32I core gives those checksums; cycles/instructions: sort 85093/66355, hash 54843/44630, parse 208708/165960 |
+
+## Claims and the commands behind them
+
+Energies are per operation at 1 GHz and include clock-pin and register
+energy. "Gated" means Yosys `clockgate` inserted ASAP7 ICG cells.
+
+| Claim in the report | Command | Value here | Raw output |
+| --- | --- | --- | --- |
+| Bare INT8 MAC 221 fJ; 32-bit add 256 fJ | `tools/measure-energy.sh` | mac8 220.9 fJ, add32 255.9 fJ | `results/energy.txt` |
+| One 100 µm hop 135–140 fJ | `tools/measure-cell.sh` (router part); the stage-1 router is in `tools/measure-energy.sh` | see `docs/sel-rtl.md` and `docs/kernel.md` | `results/energy.txt` (router5) |
+| Vector cell 875 / 444 / 370 / 323 fJ per MAC for L = 1 / 4 / 8 / 16 | `LANES="1 4 8 16" GATINGS=sleep BLOCKS=engine tools/measure-cell.sh` | engine fJ per cycle × cycles / 3072 MACs, plus 34 fJ SRAM per MAC | `results/cell-energy.txt` |
+| Systolic array 463 / 303 / 259 fJ per MAC at batch 4 / 16 / 64 | `tools/measure-sys.sh` | gated rows, plus SRAM as the script prints | `results/sys-energy.txt` |
+| ALU with registers ≤ 463 fJ, 104 µm² | `tools/measure-alu.sh` | 463 fJ; RTL and netlist checksum `62dd6e26` | `results/alu-stage.txt` |
+| RV32I core 1.77–1.83 pJ logic per instruction, 784 µm² (gated) | `tools/measure-rv32.sh` (slow: a 2–5 GB VCD per program; set separate `OUT=` to run programs in parallel) | gated fJ per cycle × cycles / instructions | `results/rv32-energy.txt` |
+| Dataflow cell 3,544 fJ per firing, 1,842 µm² | `tools/measure-dfpe.sh` | gated 2210.16 fJ per cycle × 6414 cycles / 4000 firings | `results/df-pe.txt` |
+| Dataflow graphs: firings, STEERs, tokens; cells 2.8–3.7× the core's energy | `python3 tools/compare-b.py` (needs the two lines above and `tools/build-bench.sh`) | table with 1 and 2 hops a token | `results/compare-b.txt` |
+| SRAM 230 fJ per 32-bit read, 540 fJ per 128-bit read | `tools/measure-sram.sh` (needs CACTI) | 22 nm CACTI scaled to 7 nm, see `docs/energi-sram.md` | `results/sram.txt` |
+
+The energy ledger in the report splits the sort program's numbers as
+follows. RV32I: compute = the ALU measurement (463 fJ); data memory = loads
+and stores × 230 fJ / instructions; deciding = the rest of the core's logic
+energy plus instruction fetch (230 fJ per instruction-memory read; 85,093
+reads for 66,355 instructions in sort, because a stalled fetch is read
+again). Dataflow
+cell: compute as for the core; network = tokens × 140 fJ / instructions;
+deciding = firings × 3,544 fJ / instructions minus compute. The model counts
+come from `tools/dfmodel.py`, whose rules (one STEER per open branch region
+a value crosses, copy nodes for fan-out above 2, constants folded, memory in
+program order through one port) are in its header comment.
+
+## What is not checked by these scripts
+
+- The CPU and GPU figures from other authors (Dally, Keckler, Hameed et al.,
+  Pedram et al.): follow the links in the report.
+- The FPGA results of stages 4 and 5 need the Nexys Video board and Vivado
+  (`tools/fpga-board.sh`, `tools/test-board.sh`, `tools/test-kernel.sh`).

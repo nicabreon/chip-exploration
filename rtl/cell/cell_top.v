@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // One cell (cell v0.2): router, task engine and a 16 KiB SRAM of 1024 lines
 // x 128 bits.
 //

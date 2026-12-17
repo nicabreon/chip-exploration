@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Five-port router of one cell: north, east, south, west and the cell itself.
 //
 // Every cycle each input port registers one flit and each output port picks

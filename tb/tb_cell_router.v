@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Drives one cell_router (the cell at x = 1, y = 1 of a 3 x 3 mesh) at 1 GHz
 // for the energy count, and dumps its top-level nets. Defines: VCD (dump
 // file), CYCLES (measured cycles), MODE, and GATE for the gate-level netlist

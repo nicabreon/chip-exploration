@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Cell-level simulator of lautan sel.
 //!
 //! A program is a dataflow graph whose nodes are already placed on the cells

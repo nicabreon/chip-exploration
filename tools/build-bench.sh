@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Build the stage-6 B programs (bench/): for the RV32 reference core
 # (RV32I, -O2, a 64 KiB image as 32-bit hex words for $readmemh) and for the
 # host, whose printed checksum is the expected answer.

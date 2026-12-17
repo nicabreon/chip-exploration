@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Runs an image from `lautan-sim rtl-layer` on cell_mesh and checks it
 // against the simulator: every output value, and the number of link
 // crossings. Needs params.vh, cfg.hex, inject.hex and expect.hex from the

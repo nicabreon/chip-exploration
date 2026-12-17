@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Dataflow graphs whose nodes are placed on cells.
 
 use std::ops::{Add, Mul, Sub};

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Images for the RTL cell (rtl/cell, cell v0.2): the AI layer of
 //! `workloads::layer`, mapped onto the cell's tasks, with the outputs and
 //! link crossings the simulator expects.

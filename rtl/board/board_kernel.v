@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Runs the kernel's script of `lautan-sim kernel-board` on a P x P
 // cell_mesh over and over, and checks every run (stage 5, docs/kernel.md).
 //

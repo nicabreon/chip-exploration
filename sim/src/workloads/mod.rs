@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! The four kinds of work named in the concept document: per element,
 //! reduction, matrix (an AI layer), and data that must cross far (FFT).
 //! Each builder places its graph on a mesh and records the expected value of

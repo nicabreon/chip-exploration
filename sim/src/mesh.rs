@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Cells on a 2D mesh, XY routing and XY multicast.
 
 /// A `w` x `h` mesh. Cell `c` sits at `(c % w, c / w)`; y grows southwards.

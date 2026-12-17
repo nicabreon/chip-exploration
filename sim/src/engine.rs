@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Cycle-level run of a placed dataflow graph on a mesh.
 //!
 //! Timing rules:
