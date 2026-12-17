@@ -16,7 +16,7 @@ iverilog, energi dari `tools/liberty.py`; baca SRAM 128 bit 540 fJ (CACTI
 | Sel L = 1 (mesin + *router*) | 0,96 | 96% | 841 | 34 | **875** | 1.501 µm² | 640 |
 | Sel L = 4 | 3,5 | 87% | 410 | 34 | **444** | 1.642 µm² | 2.110 |
 | Sel L = 8 | 6,1 | 77% | 336 | 34 | **370** | 1.843 µm² | 3.330 |
-| Sel L = 16 | 10,0 | 62% | 290 | 34 | **324** | 2.223 µm² | **4.490** |
+| Sel L = 16 | 10,0 | 62% | 290 | 34 | **323** | 2.223 µm² | **4.490** |
 | Sistolik 16×16, batch 4 | 34 | 13% | 436 | 27 | **463** | 16.800 µm² | 2.030 |
 | Sistolik 16×16, batch 16 | 114 | 44% | 282 | 21 | **303** | 16.800 µm² | 6.770 |
 | Sistolik 16×16, batch 64 | 217 | 85% | 240 | 20 | **259** | 16.800 µm² | **12.920** |
@@ -41,10 +41,10 @@ Bacaannya:
 | Batch | Energi | Kepadatan |
 | --- | --- | --- |
 | 4 | sel 1,4× lebih hemat | sel 2,2× lebih padat |
-| 16 | seri (324 lawan 303 fJ) | sistolik 1,5× lebih padat |
+| 16 | seri (323 lawan 303 fJ) | sistolik 1,5× lebih padat |
 | 64 | sistolik 1,25× lebih hemat | sistolik 2,9× lebih padat |
 
-1. Satu pengendali untuk 16 MAC memotong energi per MAC dari 875 ke 324 fJ
+1. Satu pengendali untuk 16 MAC memotong energi per MAC dari 875 ke 323 fJ
    (2,7×) dan luas per MAC 11×. Tuas yang dicatat di tahap 3 terbukti.
 2. Sel L = 16 hanya memakai 62% lajurnya: tiap token butuh ≈2 siklus
    *dispatch* untuk 4 siklus kerja. *Dispatch* yang tumpang-tindih adalah
@@ -149,6 +149,20 @@ Supaya energinya setara inti *in-order*, satu penyalaan harus ≤ ±1 pJ, atau
 harus pindah ke SRAM (dan CPU mendapat perlakuan yang sama), dan
 STEER harus dipangkas dengan *compiler* aliran data sungguhan. Luasnya tetap
 kalah jauh.
+
+### Neraca: berapa yang benar-benar menghitung
+
+`rtl/ref/alu_stage.v` adalah ALU inti RV32I saja, di antara register masuk dan
+keluar. Diukur dengan fungsi dan operan 32 bit acak (`tb/tb_alu_stage.v`),
+hasilnya 463 fJ per operasi dan 104 µm². Itu batas atas, karena data program
+berubah lebih sedikit. Dari ±2,2 pJ per instruksi RV32I, hitung paling
+banyak 21%, data di SRAM ±3%, dan ±76% adalah biaya memutuskan: ambil
+instruksi, dekode, *register file*, pipa, dan kendali. Pada sel aliran data,
+porsi memutuskan ±85%.
+
+Laporan "Yang mahal adalah keputusan, bukan perpindahan data" (dokumen
+Claude, https://claude.ai/artifact/TAQrfHTxsUM3NPCupYGNL4) merangkum
+tahap 1–6 dengan angka CPU dan GPU dari sumber terbit.
 
 ### Batas pengukuran ini
 
