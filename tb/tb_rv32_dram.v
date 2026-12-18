@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Systems S0 and S0+ of docs/memori-struktur.md: the reference RV32I core
-// (rtl/ref/rv32_core.v, unchanged) with the data cache rtl/ref/dcache.v in
-// front of DRAM (tb/dram_model.v). S0 and S0+ differ only in the program:
-// S0+ programs carry prefetch hints. While the cache waits for DRAM it stops
+// Systems S0, S0+ and S1 of docs/memori-struktur.md: the reference RV32I
+// core (rtl/ref/rv32_core.v, unchanged) with the data cache rtl/ref/dcache.v
+// in front of DRAM (tb/dram_model.v, behind the controller queue
+// tb/mem_arb.v), and the walker rtl/ref/walker.v beside the controller. They
+// differ only in the program: S0+ programs carry prefetch hints, S1
+// programs hand their walks to the walker. While the cache waits for DRAM it stops
 // the clock of the core and of its instruction port (a latch clock gate, as
 // a chip would have). Code, stack and small data stay in the 64 KiB on-chip
 // SRAM at 0, loaded from PROG, as in tb/tb_rv32.v; addresses with bit 31 set
@@ -33,6 +35,15 @@
 `ifndef MW
 `define MW 3
 `endif
+`ifndef WCTX
+`define WCTX 8
+`endif
+`ifndef WCW
+`define WCW 3
+`endif
+`ifndef T_NEAR
+`define T_NEAR 0
+`endif
 module tb_rv32_dram;
     reg clk = 0, rst = 1;
     always #5 clk = ~clk;
@@ -44,10 +55,14 @@ module tb_rv32_dram;
     wire         se;
     wire [31:0]  sa, sw;
     wire [3:0]   swe;
-    wire         mreq, mwe, mrv;
-    wire [3:0]   mid, mrid;
-    wire [31:0]  maddr;
-    wire [511:0] mwd, mrd;
+    wire         creq, cwe, mreq, mwe, mnear, mrv;
+    wire [3:0]   cid;
+    wire [4:0]   mid, mrid;
+    wire [31:0]  caddr, maddr;
+    wire [511:0] cwd, mwd, mrd;
+    wire         wreq, wwait;
+    wire [31:0]  waddr, wrdata, s_rd;
+    wire [4:0]   wid;
     reg  [31:0]  mem [0:16383];
 
     // clock gate: the enable is latched while clk is low
@@ -64,13 +79,32 @@ module tb_rv32_dram;
     dcache #(.MSHRS(`MSHRS), .MW(`MW)) dc (
         .clk(clk), .rst(rst),
         .c_en(de), .c_addr(da), .c_we(dwe), .c_wdata(dw), .c_rdata(dr), .c_hold(hold),
-        .s_en(se), .s_addr(sa), .s_we(swe), .s_wdata(sw), .s_rdata(sr),
-        .m_req(mreq), .m_we(mwe), .m_addr(maddr), .m_wdata(mwd), .m_id(mid),
-        .m_rvalid(mrv), .m_rid(mrid), .m_rdata(mrd)
+        .s_en(se), .s_addr(sa), .s_we(swe), .s_wdata(sw), .s_rdata(s_rd), .s_wait(wwait),
+        .m_req(creq), .m_we(cwe), .m_addr(caddr), .m_wdata(cwd), .m_id(cid),
+        .m_rvalid(mrv & ~mrid[4]), .m_rid(mrid[3:0]), .m_rdata(mrd)
     );
-    dram_model #(.T_HIT(`T_HIT), .T_MISS(`T_MISS)) dram (
-        .clk(clk), .m_req(mreq), .m_we(mwe), .m_addr(maddr), .m_wdata(mwd), .m_id(mid),
-        .m_rvalid(mrv), .m_rid(mrid), .m_rdata(mrd)
+    // the walker of system S1, registers at 0x20000; idle unless a program
+    // uses it
+    wire w_sel = sa[31:16] == 16'h0002;
+    walker #(.C(`WCTX), .CW(`WCW)) wk (
+        .clk(clk), .rst(rst),
+        .mm_en(se & w_sel), .mm_we(swe != 4'b0), .mm_addr(sa[7:0]), .mm_wdata(sw),
+        .mm_rdata(wrdata), .mm_wait(wwait),
+        .d_req(wreq), .d_addr(waddr), .d_id(wid),
+        .d_rvalid(mrv), .d_rid(mrid), .d_rdata(mrd)
+    );
+    reg  rd_w = 1'b0;
+    always @(posedge clk) if (se && swe == 4'b0) rd_w <= w_sel;
+    assign s_rd = rd_w ? wrdata : sr;
+    mem_arb arb (
+        .clk(clk),
+        .a_req(creq), .a_we(cwe), .a_addr(caddr), .a_wdata(cwd), .a_id(cid),
+        .b_req(wreq), .b_addr(waddr), .b_id(wid),
+        .m_req(mreq), .m_we(mwe), .m_near(mnear), .m_addr(maddr), .m_wdata(mwd), .m_id(mid)
+    );
+    dram_model #(.T_HIT(`T_HIT), .T_MISS(`T_MISS), .T_NEAR(`T_NEAR)) dram (
+        .clk(clk), .m_req(mreq), .m_we(mwe), .m_near(mnear), .m_addr(maddr), .m_wdata(mwd),
+        .m_id(mid), .m_rvalid(mrv), .m_rid(mrid), .m_rdata(mrd)
     );
 
     // counters: 0 cycles, 1 instret, 2 ireads, 3 sreads, 4 swrites, 5 dhits,

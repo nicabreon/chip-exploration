@@ -17,6 +17,11 @@
 // prefetches its next bucket or node and gives way to the next slot; when
 // it comes round again the line should be in the cache. This also reaches
 // the nodes further down a chain.
+// With -DWALK (system S1) the core hands each GET to the walker beside the
+// DRAM controller (rtl/ref/walker.v): it sets the table's shape once, then
+// writes key and bucket number and reads the value back, keeping up to WIN
+// GETs outstanding; the walker walks up to 8 chains at once and counts the
+// nodes it compares. The host build does the plain loop: same result.
 #define B 8192u
 #define K 16384u
 #define Q 2048u
@@ -24,6 +29,7 @@
 #ifndef G
 #define G 8u                       // AMAC slots, as many as the cache's MSHRs
 #endif
+#define WIN 16u                    // GETs outstanding at the walker (its queue depth)
 #define NODE0 16384u               // word offset of node 0 (64 KiB)
 #define DRAM_WORDS (NODE0 + K * 8u)
 #include "dram.h"
@@ -69,7 +75,24 @@ int main(void) {
     }
     mark();
     uint32_t acc = 0, probes = 0;
-#ifdef AMAC
+#if defined(WALK) && !defined(HOST)
+    CACHE_CLEAN();                     // the table was built through the cache
+    W_BUCKETS = (uint32_t)&BUCKET(0);
+    W_NODES = (uint32_t)&KEY(0);
+    W_SHAPE = 5u | (0u << 8) | (1u << 12) | (2u << 16);   // 32-byte nodes: key, value, next
+    uint32_t issued = 0, got = 0;
+    while (got < Q) {
+        while (issued < Q && issued - got < WIN) {
+            W_KEY = qkey[issued];
+            W_GO = qb[issued];
+            issued++;
+        }
+        uint32_t tag = W_RTAG;
+        acc += rotl(W_RVAL, tag & 31);
+        got++;
+    }
+    probes = W_PROBES;
+#elif defined(AMAC)
     // slot state: 0 idle, 1 bucket asked for, 2 node asked for
     uint32_t st[G], sk[G], sp[G], sq[G];
     uint32_t next = 0, finished = 0;

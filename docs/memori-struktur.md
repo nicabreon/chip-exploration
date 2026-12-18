@@ -323,9 +323,81 @@ Ongkos 122,5 siklus per simpul di atas adalah sasaran perangkat keras:
   titik impasnya bergeser ke bawah 1.
 Seberapa besar keuntungan itu, S1 yang akan mengukurnya.
 
+## Langkah 5: S1 untuk hashget, penjelajah di sisi DRAM (selesai, waktu saja)
+
+### Rancangan (`rtl/ref/walker.v`, dapat disintesis)
+- Letaknya di samping pengendali DRAM. Antrean pengendali (`tb/mem_arb.v`)
+  menggabungkan permintaan cache dan penjelajah, satu per siklus.
+- **Bentuk tabel ditetapkan sekali** lewat register: alamat larik bucket,
+  alamat simpul 0, ukuran simpul, dan posisi word key, value, dan next.
+  Inilah "putuskan sekali".
+- Per GET, CPU hanya menulis kunci dan nomor bucket, lalu membaca nilainya.
+  CPU tidak menjalankan satu instruksi pun dari penelusurannya.
+- Penjelajah menelusuri sampai C rantai sekaligus (C konteks). Setiap baris
+  yang datang langsung diputuskan: cocok, lanjut ke `next`, atau selesai.
+- Antrean permintaan dan hasil masing-masing 16. Hasil membawa tag urutan GET,
+  karena GET bisa selesai tidak berurutan.
+- Membaca hasil saat antrean kosong membuat clock inti berhenti sampai ada
+  hasil (sinyal baru `s_wait` di cache), jadi tanpa polling.
+- Register ada di 0x20000; inti RV32I tetap tidak diubah.
+
+### Koherensi: ongkos yang harus ikut dibayar
+Run pertama memberi checksum salah. Tabel dibangun lewat cache write-back, jadi
+sebagian baris terbaru masih kotor di cache dan belum sampai ke DRAM, padahal
+penjelajah membaca DRAM langsung. Perbaikannya: cache mendapat perintah
+**clean** (store ke 0x30000) yang menulis semua baris kotor ke DRAM. Program
+memanggilnya sebelum menyerahkan tabel. Ongkosnya (sekitar 2 siklus per baris
+cache, 512 siklus + tulis-balik) ikut dihitung di daerah terukur.
+
+### Hasil hashget (per GET)
+
+| Sistem | Siklus | Lebih cepat dari S0 | Instruksi | Menunggu | Baca DRAM |
+| --- | --- | --- | --- | --- | --- |
+| S0 | 260,8 | – | 42,1 | 79% | 2,19 |
+| S0+ prefetch | 198,9 | 1,31× | 59,0 | 63% | 2,40 |
+| S0+ AMAC | 159,7 | 1,63× | 125,4 | 7% | 2,29 |
+| **S1, 8 konteks** | **55,4** | **4,71×** (2,88× dari AMAC) | **31,0** | 30% | **4,26** |
+| S1, 16 konteks | 43,2 | 6,04× (3,70× dari AMAC) | 31,0 | 9,8% | 4,26 |
+| S1, 8 konteks, 30 siklus lebih dekat | 43,3 | 6,02× | 31,0 | 10% | 4,26 |
+| S1, 16 konteks, 30 siklus lebih dekat | 42,3 | 6,16× | 31,0 | 8,0% | 4,26 |
+
+"Lebih dekat" (`T_NEAR`) adalah anggapan bahwa akses penjelajah 30 siklus
+lebih singkat, karena tidak melewati jalur cache. Angka bawaannya 0 (tidak ada
+keuntungan), supaya hasil utama tidak bergantung pada anggapan itu.
+
+### Yang terbaca
+- **S1 menang jauh dari CPU biasa terbaik: 2,9–3,7× lebih cepat dari AMAC,
+  dengan instruksi 4× lebih sedikit** (31 vs 125). Keputusan "ke mana
+  berikutnya" pindah dari instruksi CPU ke perangkat keras yang ditetapkan
+  sekali.
+- **Dengan 8 konteks, penjelajah yang jadi hambatan.** Setiap GET butuh 4,26
+  akses berurutan × sekitar 100 siklus ≈ 430 siklus, dibagi 8 konteks ≈ 54
+  siklus per GET, cocok dengan 55,4 yang terukur. Dengan 16 konteks, atau
+  dengan latensi lebih pendek, hambatannya pindah ke inti: 31 instruksi ≈ 39
+  siklus per GET. Di titik itu menambah konteks tidak membantu lagi (16
+  konteks + 30 siklus lebih dekat hanya 42,3).
+- **Menunggu belum di bawah 5%.** Sisa 8–10% adalah inti yang menunggu hasil.
+  Untuk turun lagi, inti harus punya pekerjaan lain (misalnya memproses nilai
+  yang sudah ada), atau jumlah konteks harus menutup seluruh latensi.
+- **Penjelajah membaca DRAM hampir 2× lebih banyak** (4,26 vs 2,19–2,40 baris
+  per GET). Ia tidak punya cache, jadi bucket dan simpul kunci populer
+  (kuncinya condong Zipf) yang di S0 sering hit di cache, kini selalu dibaca
+  dari DRAM. Untuk energi ini bisa menentukan, karena satu baca baris DRAM jauh
+  lebih mahal dari satu instruksi. Perlu diukur sebelum menyimpulkan S1 lebih
+  hemat. Perbaikan yang mungkin: cache kecil di penjelajah untuk baris populer,
+  atau penjelajah memeriksa cache CPU dulu.
+- **Perkiraan saya sebelumnya terlalu optimis** (±29 siklus per GET, 5× dari
+  AMAC). Penyebabnya dua: jumlah baca DRAM per GET ternyata 4,26 bukan 2,29,
+  dan ongkos inti 31 instruksi per GET.
+
 ## Langkah berikutnya
-1. S1: penjelajah memori untuk hashget dulu (target paling jelas), lalu
-   embed dan chase. Untuk chase, termasuk penata ulang di sisi memori.
+1. Energi untuk semua sistem: logika di netlist ASAP7 (termasuk penjelajah),
+   SRAM dari CACTI, DRAM per peristiwa (sumber angkanya dicantumkan). Ini yang
+   menentukan apakah 4,26 baca DRAM per GET tertutup oleh instruksi yang
+   hilang.
+2. Cache kecil untuk penjelajah (baris populer).
+3. S1 untuk chase: penata ulang di sisi memori. Untuk embed: penjelajah +
+   penjumlah.
 2. Energi: logika di netlist ASAP7, SRAM dari CACTI, DRAM per peristiwa (sumber
    angkanya dicantumkan). Luas dalam µm².
 3. Uji kepekaan: latensi 50, 100, 150 ns, MSHR dan jumlah slot AMAC, ukuran

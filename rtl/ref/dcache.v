@@ -5,7 +5,10 @@
 // without prefetch hints on it; S0+ the same programs with them.
 //
 // - Addresses with bit 31 clear go to the on-chip SRAM port (s_*) uncached:
-//   code, stack and small data. Addresses with bit 31 set are DRAM, cached.
+//   code, stack, small data and device registers. A device that has no
+//   data for a read yet raises s_wait from the cycle after the read until
+//   the cycle its data is on s_rdata; the core's clock stops meanwhile.
+//   Addresses with bit 31 set are DRAM, cached.
 // - 16 KiB, direct-mapped (one tag compare, no way select), 64-byte lines,
 //   write-back, write-allocate.
 // - Demand misses block: c_hold stops the core's clock (a clock gate outside
@@ -26,6 +29,11 @@
 // - Timing seen by the core, as for its plain SRAM port: request in EX
 //   (cycle t), tags and line read at the end of t, hit or miss known in
 //   t + 1, load data on c_rdata in the first cycle from t + 1 with c_hold low.
+// - Clean: an uncached store to 0x00030000 writes every dirty line back to
+//   DRAM and marks it clean, the core's clock stopped meanwhile (two cycles
+//   a line, after any line still on its way has arrived). A unit that reads
+//   DRAM beside the cache (the walker of system S1) needs it: data written
+//   through the cache may otherwise not be in DRAM yet.
 // - Tag and data arrays are rtl/ref/sram_line.v (not synthesised; priced per
 //   access). DRAM side: one request per cycle at most (m_req); reads carry
 //   an id (the MSHR) that comes back with the data (m_rvalid, m_rid).
@@ -50,6 +58,7 @@ module dcache #(
     output wire [3:0]    s_we,
     output wire [31:0]   s_wdata,
     input  wire [31:0]   s_rdata,
+    input  wire          s_wait,   // the uncached device has no data yet
     // DRAM, one line per request
     output reg           m_req,
     output reg           m_we,
@@ -139,10 +148,17 @@ module dcache #(
     // the waiting demand miss completes in this F2
     wire f_demand = f2 && dstate == D_WAIT && f_id == wait_id;
 
+    // ------------------------------------------------ clean: read a line, then write it back if dirty
+    reg           cl_on, cl_ph;
+    reg  [IW-1:0] cl_idx;
+    wire          cl_go = c_en & accept & ~c_addr[31] & (c_addr == 32'h00030000) & (c_we != 4'b0);
+    wire          cl_rd = cl_on & ~cl_ph & ~(|mv) & ~f1 & ~f2;
+    wire          cl_wr = cl_on & cl_ph;
+
     // ------------------------------------------------ arrays: one read port, one write port
     wire          lookup = q_valid & q_cached;
     wire          c_rd = c_en & c_addr[31] & accept;
-    wire [IW-1:0] rd_idx = f1 ? f1_line[IW-1:0] : c_addr[IW+5:6];
+    wire [IW-1:0] rd_idx = f1 ? f1_line[IW-1:0] : cl_rd ? cl_idx : c_addr[IW+5:6];
     wire [23:0]   tag_rd;
     wire [511:0]  line_rd;
     reg  [2:0]    tag_wbe;
@@ -151,10 +167,10 @@ module dcache #(
     reg  [63:0]   line_wbe;
     reg  [511:0]  line_wd;
     sram_line #(.WORDS(LINES), .AW(IW), .W(24)) tags (
-        .clk(clk), .re(c_rd | f1), .ra(rd_idx), .rd(tag_rd),
+        .clk(clk), .re(c_rd | f1 | cl_rd), .ra(rd_idx), .rd(tag_rd),
         .wbe(tag_wbe), .wa(wr_idx), .wd(tag_wd));
     sram_line #(.WORDS(LINES), .AW(IW), .W(512)) data (
-        .clk(clk), .re(c_rd | f1), .ra(rd_idx), .rd(line_rd),
+        .clk(clk), .re(c_rd | f1 | cl_rd), .ra(rd_idx), .rd(line_rd),
         .wbe(line_wbe), .wa(wr_idx), .wd(line_wd));
 
     wire          t_valid = tag_rd[TW+1];
@@ -167,7 +183,8 @@ module dcache #(
     wire          pf_lookup = lookup & q_pf;
     wire          pf_send = pf_lookup & ~hit & ~m_hit_any & m_free_any;
 
-    assign hold = f1 || d_miss || dstate == D_ALLOC || (dstate == D_WAIT && !f_demand);
+    assign hold = f1 || d_miss || dstate == D_ALLOC || (dstate == D_WAIT && !f_demand) || s_wait || cl_on;
+    wire   cl_wb = cl_wr && t_valid && t_dirty;
 
     // store bytes in a line
     wire [63:0]  st_wbe = {60'd0, q_we} << {q_word, 2'b00};
@@ -191,6 +208,12 @@ module dcache #(
             tag_wd[TW-1:0] = {f_line[25], f_line[23:IW]};
             line_wbe = {64{1'b1}};
             line_wd = (f_demand && is_st) ? ((f_data & ~st_mask) | ({16{q_wdata}} & st_mask)) : f_data;
+        end else if (cl_wb) begin
+            wr_idx = cl_idx;                   // mark clean
+            tag_wbe = 3'b111;
+            tag_wd[TW+1] = 1'b1;
+            tag_wd[TW] = 1'b0;
+            tag_wd[TW-1:0] = t_tag;
         end else if (d_lookup && hit && is_st) begin
             tag_wbe = 3'b111;                  // mark dirty
             tag_wd[TW+1] = 1'b1;
@@ -211,13 +234,30 @@ module dcache #(
             dstate <= D_RUN;
             mv <= {MSHRS{1'b0}};
             m_req <= 1'b0;
+            cl_on <= 1'b0;
         end else begin
             m_req <= 1'b0;
+            if (cl_go) begin
+                cl_on <= 1'b1;
+                cl_ph <= 1'b0;
+                cl_idx <= {IW{1'b0}};
+            end else if (cl_rd)
+                cl_ph <= 1'b1;
+            else if (cl_wr) begin
+                cl_ph <= 1'b0;
+                cl_idx <= cl_idx + 1'b1;
+                if (&cl_idx) cl_on <= 1'b0;
+            end
             if (f2) mv[f_id] <= 1'b0;
             if (f2_wb) begin
                 m_req <= 1'b1;
                 m_we <= 1'b1;
                 m_addr <= {t_tag[TW-1], 1'b0, t_tag[TW-2:0], f_idx, 6'd0};
+                m_wdata <= line_rd;
+            end else if (cl_wb) begin
+                m_req <= 1'b1;
+                m_we <= 1'b1;
+                m_addr <= {t_tag[TW-1], 1'b0, t_tag[TW-2:0], cl_idx, 6'd0};
                 m_wdata <= line_rd;
             end else if (alloc_now || pf_send) begin
                 m_req <= 1'b1;

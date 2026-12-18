@@ -1,35 +1,45 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Systems S0 and S0+ (docs/memori-struktur.md): RV32I core + data cache +
-# DRAM model (tb/tb_rv32_dram.v). S0+ is the same hardware running the -pf
-# and -amac builds of the programs (prefetch hints; AMAC interleaving).
+# Systems S0, S0+ and S1 (docs/memori-struktur.md): RV32I core + data cache
+# + DRAM model, with the walker beside the DRAM controller
+# (tb/tb_rv32_dram.v). They are the same hardware: S0+ runs the -pf and
+# -amac builds of the programs (prefetch hints; AMAC interleaving), S1 the
+# -walk builds (walks handed to the walker).
 # 1. The stage-6 programs, whose data is all in on-chip SRAM, must give the
 #    same checksum and the same cycle count as on the plain core
-#    (tb/tb_rv32.v): the cache and the clock gate add nothing when unused.
+#    (tb/tb_rv32.v): cache, clock gate and walker add nothing when unused.
 # 2. Each DRAM program must give the host's checksum; its "region" line is
-#    the measurement, kept in target/dram/NAME.THIT.TMISS.MSHRS.txt.
+#    the measurement, kept in target/dram/NAME.THIT.TMISS.MSHRS.WCTX.TNEAR.txt.
 # Env: T_HIT, T_MISS (cycles, default 60 and 100), MSHRS (default 8),
-# DPROGS (default "chase chaselin chaselin-pf embed embed-pf embed-amac
-# hashget hashget-pf hashget-amac";
-# run in parallel).
+# WCTX (walker contexts, default 8), T_NEAR (cycles the walker's DRAM
+# accesses save by sitting at the controller, default 0), DPROGS (default
+# "chase chaselin chaselin-pf embed embed-pf embed-amac hashget hashget-pf
+# hashget-amac hashget-walk"; run in parallel).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 T_HIT=${T_HIT:-60}
 T_MISS=${T_MISS:-100}
 MSHRS=${MSHRS:-8}
-case $MSHRS in 1) MW=1 ;; 2) MW=1 ;; 4) MW=2 ;; 8) MW=3 ;; 16) MW=4 ;; *) echo "MSHRS: 1 2 4 8 16"; exit 2 ;; esac
-DPROGS=${DPROGS:-chase chaselin chaselin-pf embed embed-pf embed-amac hashget hashget-pf hashget-amac}
+WCTX=${WCTX:-8}
+T_NEAR=${T_NEAR:-0}
+lg() { case $1 in 1) echo 1 ;; 2) echo 1 ;; 4) echo 2 ;; 8) echo 3 ;; 16) echo 4 ;; *) echo "$2: 1 2 4 8 16" >&2; exit 2 ;; esac; }
+MW=$(lg "$MSHRS" MSHRS)
+WCW=$(lg "$WCTX" WCTX)
+DPROGS=${DPROGS:-chase chaselin chaselin-pf embed embed-pf embed-amac hashget hashget-pf hashget-amac hashget-walk}
 OUT=target/dram
 mkdir -p "$OUT"
 PROGS="sort hash parse $DPROGS" tools/build-bench.sh 2>&1 | grep -v 'RWX permissions' >/dev/null
 B=target/bench
+TAG="$T_HIT.$T_MISS.$MSHRS.$WCTX.$T_NEAR"
 fail=0
 run() {   # prog -> output lines
-    local v="$OUT/$1.$T_HIT.$T_MISS.$MSHRS.vvp"
+    local v="$OUT/$1.$TAG.vvp"
     iverilog -g2005 -Wno-timescale -o "$v" -DPROG="\"$B/$1.hex\"" \
         -DT_HIT=$T_HIT -DT_MISS=$T_MISS -DMSHRS=$MSHRS -DMW=$MW \
-        tb/tb_rv32_dram.v tb/dram_model.v rtl/ref/rv32_core.v rtl/ref/dcache.v rtl/ref/sram_line.v
-    vvp -n "$v" | grep -E '^(all|phase|region|TIMEOUT|dcache|dram_model)'
+        -DWCTX=$WCTX -DWCW=$WCW -DT_NEAR=$T_NEAR \
+        tb/tb_rv32_dram.v tb/dram_model.v tb/mem_arb.v \
+        rtl/ref/rv32_core.v rtl/ref/dcache.v rtl/ref/sram_line.v rtl/ref/walker.v
+    vvp -n "$v" | grep -E '^(all|phase|region|TIMEOUT|dcache|dram_model|mem_arb|walker)'
 }
 for p in sort hash parse; do
     iverilog -g2005 -Wno-timescale -o "$OUT/$p.plain.vvp" -DPROG="\"$B/$p.hex\"" \
@@ -45,14 +55,14 @@ for p in sort hash parse; do
     fi
 done
 for p in $DPROGS; do
-    run "$p" >"$OUT/$p.$T_HIT.$T_MISS.$MSHRS.txt" &
+    run "$p" >"$OUT/$p.$TAG.txt" &
 done
 wait
 for p in $DPROGS; do
-    f="$OUT/$p.$T_HIT.$T_MISS.$MSHRS.txt"
+    f="$OUT/$p.$TAG.txt"
     want=$(cat "$B/$p.expect")
     if grep -q "^region .*checksum $want" "$f"; then
-        echo "$p: PASS (T_HIT $T_HIT, T_MISS $T_MISS, MSHRS $MSHRS)"
+        echo "$p: PASS (T_HIT $T_HIT, T_MISS $T_MISS, MSHRS $MSHRS, WCTX $WCTX, T_NEAR $T_NEAR)"
     else
         echo "$p: FAIL want $want"
         fail=1

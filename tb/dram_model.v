@@ -21,19 +21,24 @@
 // - Writes are posted: taken at once, no response; they occupy their bank
 //   and a bus slot like a read, and change the bank's open row.
 // - With one request at a time this is the same as a fixed T_HIT / T_MISS.
+// - A request with m_near set comes from a unit beside the controller (the
+//   walker of system S1) rather than through the cache: its latency is
+//   T_NEAR cycles shorter. The default 0 gives it no such advantage.
 module dram_model #(
     parameter LINES = 32768,       // 2 MiB
     parameter LW = 15,             // log2(LINES)
     parameter T_HIT = 60,
     parameter T_MISS = 100,
+    parameter T_NEAR = 0,
     parameter T_BUS = 4,
     parameter T_RC = 45,
-    parameter IDW = 4,
+    parameter IDW = 5,
     parameter MAXQ = 64
 ) (
     input  wire           clk,
     input  wire           m_req,
     input  wire           m_we,
+    input  wire           m_near,
     input  wire [31:0]    m_addr,
     input  wire [511:0]   m_wdata,
     input  wire [IDW-1:0] m_id,
@@ -94,6 +99,7 @@ module dram_model #(
             end
             open_row[bank] = row;
             open_ok[bank] = 1'b1;
+            if (m_near) ready = ready - T_NEAR;
             // first bus slot of T_BUS free cycles at or after `ready`
             t = m_we ? start + 1 : ready;
             ok = 0;

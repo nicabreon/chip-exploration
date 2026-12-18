@@ -6,7 +6,7 @@
 # Output: target/bench/NAME.hex, NAME.dis, NAME.expect.
 # A NAME ending in -pf is bench/NAME-without-pf.c built with -DPREFETCH (the
 # prefetch hints of docs/memori-struktur.md); one ending in -amac is built
-# with -DPREFETCH -DAMAC.
+# with -DPREFETCH -DAMAC; one ending in -walk with -DWALK (the walker, S1).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=target/bench
@@ -20,6 +20,7 @@ for p in $PROGS; do
     case $p in
     *-pf) src=${p%-pf}; extra="-DPREFETCH" ;;
     *-amac) src=${p%-amac}; extra="-DPREFETCH -DAMAC" ;;
+    *-walk) src=${p%-walk}; extra="-DWALK" ;;
     esac
     $CC $CFLAGS $extra -T bench/link.ld -o "$OUT/$p.elf" bench/crt0.S "bench/$src.c" -lgcc
     riscv64-unknown-elf-objdump -d "$OUT/$p.elf" >"$OUT/$p.dis"

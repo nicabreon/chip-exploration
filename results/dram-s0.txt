@@ -1,4 +1,4 @@
-# tools/test-dram.sh, T_HIT 60, T_MISS 100, MSHRS 8 (docs/memori-struktur.md)
+# tools/test-dram.sh, T_HIT 60, T_MISS 100, MSHRS 8, WCTX 8, T_NEAR 0 (docs/memori-struktur.md)
 # per program: the whole run (all), the stretches between marks (phase), and
 # the stretch from the last mark to the end (region)
 ## chase (expect a0db641a)
@@ -30,3 +30,17 @@ region cycles 407338 instret 120886 ireads 138350 sreads 8180 swrites 2 dhits 14
 ## hashget-amac (expect e4a2bc35)
 all cycles 2487519 instret 947038 ireads 1017778 sreads 30259 swrites 27690 dhits 76889 dmisses 20420 pfs 8717 pfsent 4467 holds 1456392 dram_reads 24886 dram_writes 20132 dram_acts 13390 dram_rowhits 31628 checksum e4a2bc35
 region cycles 327095 instret 256821 ireads 290695 sreads 30258 swrites 23588 dhits 15166 dmisses 220 pfs 8717 pfsent 4467 holds 23051 dram_reads 4686 dram_writes 256 dram_acts 3807 dram_rowhits 1135 checksum e4a2bc35
+## hashget-walk (expect e4a2bc35)
+all cycles 2273887 instret 753638 ireads 806852 sreads 8194 swrites 8200 dhits 61723 dmisses 20200 pfs 0 pfsent 0 holds 1467035 dram_reads 28917 dram_writes 20132 dram_acts 15376 dram_rowhits 33673 checksum e4a2bc35
+region cycles 113468 instret 63426 ireads 79774 sreads 8193 swrites 4102 dhits 0 dmisses 0 pfs 0 pfsent 0 holds 33694 dram_reads 8717 dram_writes 256 dram_acts 5793 dram_rowhits 3180 checksum e4a2bc35
+
+# walker sensitivity: WCTX=contexts T_NEAR=cycles saved per access
+## hashget-walk WCTX 16 T_NEAR 0
+all cycles 2248854 instret 753638 ireads 806852 sreads 8194 swrites 8200 dhits 61723 dmisses 20200 pfs 0 pfsent 0 holds 1442002 dram_reads 28917 dram_writes 20132 dram_acts 15477 dram_rowhits 33572 checksum e4a2bc35
+region cycles 88435 instret 63426 ireads 79774 sreads 8193 swrites 4102 dhits 0 dmisses 0 pfs 0 pfsent 0 holds 8661 dram_reads 8717 dram_writes 256 dram_acts 5894 dram_rowhits 3079 checksum e4a2bc35
+## hashget-walk WCTX 8 T_NEAR 30
+all cycles 2249116 instret 753638 ireads 806852 sreads 8194 swrites 8200 dhits 61723 dmisses 20200 pfs 0 pfsent 0 holds 1442264 dram_reads 28917 dram_writes 20132 dram_acts 15248 dram_rowhits 33801 checksum e4a2bc35
+region cycles 88697 instret 63426 ireads 79774 sreads 8193 swrites 4102 dhits 0 dmisses 0 pfs 0 pfsent 0 holds 8923 dram_reads 8717 dram_writes 256 dram_acts 5665 dram_rowhits 3308 checksum e4a2bc35
+## hashget-walk WCTX 16 T_NEAR 30
+all cycles 2247124 instret 753638 ireads 806852 sreads 8194 swrites 8200 dhits 61723 dmisses 20200 pfs 0 pfsent 0 holds 1440272 dram_reads 28917 dram_writes 20132 dram_acts 15529 dram_rowhits 33520 checksum e4a2bc35
+region cycles 86705 instret 63426 ireads 79774 sreads 8193 swrites 4102 dhits 0 dmisses 0 pfs 0 pfsent 0 holds 6931 dram_reads 8717 dram_writes 256 dram_acts 5946 dram_rowhits 3027 checksum e4a2bc35
