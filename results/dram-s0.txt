@@ -7,8 +7,11 @@ region cycles 1827449 instret 163845 ireads 196613 sreads 0 swrites 2 dhits 1639
 all cycles 4793887 instret 2707475 ireads 3371027 sreads 4097 swrites 4099 dhits 307270 dmisses 20410 pfs 0 pfsent 0 holds 1422860 dram_reads 20410 dram_writes 16384 dram_acts 4058 dram_rowhits 32736 checksum 466fb36c
 region cycles 840208 instret 307206 ireads 438276 sreads 4096 swrites 2 dhits 61510 dmisses 4026 pfs 0 pfsent 0 holds 401932 dram_reads 4026 dram_writes 256 dram_acts 3930 dram_rowhits 352 checksum 466fb36c
 ## embed-pf (expect 466fb36c)
-all cycles 4437955 instret 2736130 ireads 3399690 sreads 8189 swrites 4099 dhits 311190 dmisses 16490 pfs 4092 pfsent 4022 holds 1034173 dram_reads 20512 dram_writes 16384 dram_acts 4111 dram_rowhits 32785 checksum 466fb36c
-region cycles 484276 instret 335861 ireads 466939 sreads 8188 swrites 2 dhits 65430 dmisses 106 pfs 4092 pfsent 4022 holds 13245 dram_reads 4128 dram_writes 256 dram_acts 3983 dram_rowhits 401 checksum 466fb36c
+all cycles 4437919 instret 2736130 ireads 3399690 sreads 8189 swrites 4099 dhits 311190 dmisses 16490 pfs 4092 pfsent 4022 holds 1034137 dram_reads 20512 dram_writes 16384 dram_acts 4111 dram_rowhits 32785 checksum 466fb36c
+region cycles 484240 instret 335861 ireads 466939 sreads 8188 swrites 2 dhits 65430 dmisses 106 pfs 4092 pfsent 4022 holds 13209 dram_reads 4128 dram_writes 256 dram_acts 3983 dram_rowhits 401 checksum 466fb36c
+## embed-amac (expect 466fb36c)
+all cycles 4496810 instret 2774572 ireads 3449382 sreads 12289 swrites 8203 dhits 311093 dmisses 16587 pfs 4096 pfsent 4026 holds 1043332 dram_reads 20613 dram_writes 16384 dram_acts 4196 dram_rowhits 32801 checksum 466fb36c
+region cycles 543131 instret 374303 ireads 516631 sreads 12288 swrites 4106 dhits 65333 dmisses 203 pfs 4096 pfsent 4026 holds 22404 dram_reads 4229 dram_writes 256 dram_acts 4068 dram_rowhits 417 checksum 466fb36c
 ## hashget (expect e4a2bc35)
 all cycles 2694578 instret 776338 ireads 830636 sreads 4097 swrites 4099 dhits 72630 dmisses 24679 pfs 0 pfsent 0 holds 1857273 dram_reads 24679 dram_writes 20132 dram_acts 13355 dram_rowhits 31456 checksum e4a2bc35
 region cycles 534161 instret 86128 ireads 103560 sreads 4096 swrites 2 dhits 10907 dmisses 4479 pfs 0 pfsent 0 holds 423932 dram_reads 4479 dram_writes 256 dram_acts 3772 dram_rowhits 963 checksum e4a2bc35

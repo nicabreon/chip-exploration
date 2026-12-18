@@ -148,9 +148,11 @@ model langkah 1 hanya berbeda <0,1%.
 
 | Program | Sistem | Siklus per operasi | Instruksi per operasi | Menunggu DRAM | Baca DRAM per operasi |
 | --- | --- | --- | --- | --- | --- |
-| chase | S0 = S0+ | 111,5 | 10,0 | 89% | 1,00 |
+| chase | S0 | 111,5 | 10,0 | 89% | 1,00 |
+| chase | S0+ (prefetch atau AMAC) | tidak berlaku: sama dengan S0 | | | |
 | embed | S0 | 205,1 | 75,0 | 48% | 0,98 |
-| embed | S0+ | **118,2** (1,73× lebih cepat) | 82,0 | 3% | 1,01 |
+| embed | S0+ (prefetch) | **118,2** (1,73× lebih cepat) | 82,0 | 3% | 1,01 |
+| embed | S0+ (AMAC, langkah 3) | 132,6 (1,55× lebih cepat) | 91,4 | 4% | 1,03 |
 | hashget | S0 | 260,8 | 42,1 | 79% | 2,19 |
 | hashget | S0+ (prefetch 2 tingkat) | **198,9** (1,31× lebih cepat) | 59,0 | 63% | 2,40 |
 | hashget | S0+ (AMAC, langkah 3) | **159,7** (1,63× lebih cepat) | 125,4 | 7% | 2,29 |
@@ -199,6 +201,20 @@ MSHR cache), masing-masing sebagai mesin keadaan kecil.
 ### Hasil
 Ada di tabel langkah 2: **159,7 siklus per GET, 1,63× lebih cepat dari S0,
 menunggu DRAM tinggal 7%.**
+
+Untuk kelengkapan, embed juga dibuat versi AMAC (`embed-amac`, 8 slot).
+Hasilnya 132,6 siklus per lookup, **lebih lambat dari prefetch biasa**
+(118,2). Prefetch biasa sudah menyembunyikan hampir semua penantian, jadi AMAC
+hanya menambah pembukuan slot (91,4 vs 82,0 instruksi). AMAC berguna kalau
+alamat berikutnya bergantung pada data (rantai hashget), bukan kalau alamatnya
+sudah diketahui sejak awal (embed).
+
+chase tidak punya versi prefetch maupun AMAC, dan bukan karena belum dicoba.
+Programnya hanya satu rantai: alamat langkah k+1 baru diketahui setelah data
+langkah k datang, dan tidak ada pekerjaan bebas lain untuk disisipkan.
+Prefetch tidak punya alamat untuk diminta, dan AMAC tidak punya GET lain untuk
+dijalankan bergantian. Jadi S0+ untuk chase sama persis dengan S0. Yang bisa
+memotongnya hanya latensi per lompatan yang lebih pendek.
 
 Tapi instruksinya naik **3× (42,1 → 125,4 per GET)**. Keadaan 8 slot tidak
 muat di register, jadi setiap GET juga membaca SRAM 14,8 kali dan menulisnya
