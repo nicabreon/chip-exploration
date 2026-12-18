@@ -5,7 +5,8 @@
 # host, whose printed checksum is the expected answer.
 # Output: target/bench/NAME.hex, NAME.dis, NAME.expect.
 # A NAME ending in -pf is bench/NAME-without-pf.c built with -DPREFETCH (the
-# prefetch hints of docs/memori-struktur.md).
+# prefetch hints of docs/memori-struktur.md); one ending in -amac is built
+# with -DPREFETCH -DAMAC.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=target/bench
@@ -14,9 +15,12 @@ PROGS=${PROGS:-sort hash parse}
 CC=${CC:-riscv64-unknown-elf-gcc}
 CFLAGS="-march=rv32i -mabi=ilp32 -O2 -ffreestanding -fno-builtin -nostdlib -nostartfiles"
 for p in $PROGS; do
-    src=${p%-pf}
+    src=$p
     extra=""
-    if [ "$src" != "$p" ]; then extra="-DPREFETCH"; fi
+    case $p in
+    *-pf) src=${p%-pf}; extra="-DPREFETCH" ;;
+    *-amac) src=${p%-amac}; extra="-DPREFETCH -DAMAC" ;;
+    esac
     $CC $CFLAGS $extra -T bench/link.ld -o "$OUT/$p.elf" bench/crt0.S "bench/$src.c" -lgcc
     riscv64-unknown-elf-objdump -d "$OUT/$p.elf" >"$OUT/$p.dis"
     riscv64-unknown-elf-objcopy -O binary "$OUT/$p.elf" "$OUT/$p.bin"

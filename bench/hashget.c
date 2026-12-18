@@ -6,14 +6,24 @@
 // (rank r with probability about 1/r, like Zipf with s = 1); every key is
 // present. Keys and bucket numbers of the queries are the input, made before
 // the measured region and kept in on-chip SRAM.
+// The result adds each value rotated by its query number, so it does not
+// depend on the order in which GETs finish.
 // With -DPREFETCH (system S0+) the loop prefetches two steps ahead, the way
 // software pipelining does it by hand: the bucket of query q + 2*DIST, and
 // the first node of query q + DIST (whose bucket should be in the cache by
 // then). Nodes further down a chain cannot be asked for early.
+// With -DPREFETCH -DAMAC (the strongest S0+) G GETs are in flight at once,
+// each a small state machine (AMAC: Kocberber et al., VLDB 2015): a slot
+// prefetches its next bucket or node and gives way to the next slot; when
+// it comes round again the line should be in the cache. This also reaches
+// the nodes further down a chain.
 #define B 8192u
 #define K 16384u
 #define Q 2048u
 #define DIST 4u
+#ifndef G
+#define G 8u                       // AMAC slots, as many as the cache's MSHRs
+#endif
 #define NODE0 16384u               // word offset of node 0 (64 KiB)
 #define DRAM_WORDS (NODE0 + K * 8u)
 #include "dram.h"
@@ -59,6 +69,57 @@ int main(void) {
     }
     mark();
     uint32_t acc = 0, probes = 0;
+#ifdef AMAC
+    // slot state: 0 idle, 1 bucket asked for, 2 node asked for
+    uint32_t st[G], sk[G], sp[G], sq[G];
+    uint32_t next = 0, finished = 0;
+    for (uint32_t g = 0; g < G; g++) {
+        st[g] = 0;
+        if (next < Q) {
+            sq[g] = next;
+            sk[g] = qkey[next];
+            sp[g] = qb[next];
+            PF(&BUCKET(sp[g]));
+            st[g] = 1;
+            next++;
+        }
+    }
+    while (finished < Q) {
+        for (uint32_t g = 0; g < G; g++) {
+            uint32_t s = st[g], p;
+            if (s == 0) continue;
+            if (s == 1) {
+                p = BUCKET(sp[g]);
+            } else {
+                uint32_t n = sp[g];
+                probes++;
+                if (KEY(n) == sk[g]) {
+                    acc += rotl(VAL(n), sq[g] & 31);
+                    p = 0;
+                } else {
+                    p = NEXT(n);
+                }
+            }
+            if (p) {
+                sp[g] = p - 1;
+                PF(&KEY(p - 1));
+                st[g] = 2;
+            } else {
+                // this GET is over; the slot takes the next query
+                finished++;
+                st[g] = 0;
+                if (next < Q) {
+                    sq[g] = next;
+                    sk[g] = qkey[next];
+                    sp[g] = qb[next];
+                    PF(&BUCKET(sp[g]));
+                    st[g] = 1;
+                    next++;
+                }
+            }
+        }
+    }
+#else
     for (uint32_t q = 0; q < Q; q++) {
 #ifdef PREFETCH
         if (q + 2 * DIST < Q) PF(&BUCKET(qb[q + 2 * DIST]));
@@ -72,12 +133,13 @@ int main(void) {
             uint32_t n = p - 1;
             probes++;
             if (KEY(n) == key) {
-                acc = rotl(acc, 5) ^ VAL(n);
+                acc += rotl(VAL(n), q & 31);
                 break;
             }
             p = NEXT(n);
         }
     }
+#endif
     done(acc ^ probes);
     return 0;
 }

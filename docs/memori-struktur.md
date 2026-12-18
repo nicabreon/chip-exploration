@@ -86,7 +86,7 @@ Itulah yang dijalankan S0+.
   siklus **persis sama** dengan inti polos: 85093, 54843, 208708. Jadi cache
   dan clock gate tidak menambah apa pun kalau tidak dipakai.
 - chase cocok dengan checksum host (`a0db641a`); embed (`466fb36c`) dan
-  hashget (`5fe03c22`) juga, dengan dan tanpa prefetch.
+  hashget (`e4a2bc35` sejak langkah 3) juga, dengan dan tanpa prefetch.
 
 ### Kalibrasi: chase
 
@@ -151,11 +151,15 @@ model langkah 1 hanya berbeda <0,1%.
 | chase | S0 = S0+ | 111,5 | 10,0 | 89% | 1,00 |
 | embed | S0 | 205,1 | 75,0 | 48% | 0,98 |
 | embed | S0+ | **118,2** (1,73× lebih cepat) | 82,0 | 3% | 1,01 |
-| hashget | S0 | 256,8 | 38,1 | 81% | 2,19 |
-| hashget | S0+ | **194,9** (1,32× lebih cepat) | 55,0 | 64% | 2,40 |
+| hashget | S0 | 260,8 | 42,1 | 79% | 2,19 |
+| hashget | S0+ (prefetch 2 tingkat) | **198,9** (1,31× lebih cepat) | 59,0 | 63% | 2,40 |
+| hashget | S0+ (AMAC, langkah 3) | **159,7** (1,63× lebih cepat) | 125,4 | 7% | 2,29 |
 
 Operasi berarti langkah (chase), lookup (embed), atau GET (hashget). Mentahnya
-ada di `results/dram-s0.txt`.
+ada di `results/dram-s0.txt`. Angka hashget di sini dari langkah 3, setelah
+checksum-nya diubah supaya tidak bergantung pada urutan selesainya GET (AMAC
+menyelesaikan GET tidak berurutan). Perubahan itu menambah 4 instruksi per GET
+dibanding angka langkah 2 (38,1 → 42,1); urutannya tetap sama.
 
 ### Artinya bagi S1
 - **embed:** dengan prefetch, menunggu hampir hilang (3%). Yang tersisa adalah
@@ -173,19 +177,65 @@ ada di `results/dram-s0.txt`.
   latensi per lompatan yang lebih pendek, karena posisinya dekat DRAM.
 
 ### Batasan S0+ yang masih perlu diuji sebelum menyimpulkan
-- Prefetch hashget masih sederhana. Teknik perangkat lunak yang lebih kuat
-  (misalnya AMAC: beberapa GET dijalankan bergantian sebagai mesin keadaan)
-  bisa menutup sebagian penantian rantai. S1 harus dibandingkan dengan itu
-  juga.
+- Prefetch hashget dua tingkat masih sederhana. Langkah 3 menguji teknik yang
+  lebih kuat (AMAC).
 - Jarak prefetch (4 dan 8) belum disetel. 8 MSHR belum divariasikan.
-- Belum ada angka energi. Instruksi prefetch di S0+ menambah 9–45% instruksi,
-  dan itu ada harganya.
+- Belum ada angka energi. Instruksi prefetch di S0+ menambah instruksi: 9%
+  untuk embed, 40% untuk hashget dua tingkat.
+
+## Langkah 3: AMAC, S0+ terkuat untuk hashget (selesai)
+
+### Apa itu
+AMAC (Kocberber dkk., VLDB 2015) menjalankan G = 8 GET sekaligus (sebanyak
+MSHR cache), masing-masing sebagai mesin keadaan kecil.
+- Setiap slot meminta (prefetch) bucket atau simpul berikutnya, lalu memberi
+  giliran ke slot lain.
+- Saat gilirannya kembali, barisnya semestinya sudah di cache. Dengan begitu
+  simpul kedua dan seterusnya di rantai pun ikut tersembunyi.
+- Ini cara perangkat lunak terbaik yang dikenal untuk menelusuri struktur
+  berantai di CPU biasa. Kodenya di `bench/hashget.c` dengan `-DAMAC`,
+  dijalankan sebagai `hashget-amac`.
+
+### Hasil
+Ada di tabel langkah 2: **159,7 siklus per GET, 1,63× lebih cepat dari S0,
+menunggu DRAM tinggal 7%.**
+
+Tapi instruksinya naik **3× (42,1 → 125,4 per GET)**. Keadaan 8 slot tidak
+muat di register, jadi setiap GET juga membaca SRAM 14,8 kali dan menulisnya
+11,5 kali (S0: 2 dan 0). Waktunya sekarang habis untuk inti yang bekerja
+(148 siklus per GET, CPI 1,18), bukan untuk menunggu.
+
+### Temuan: menyembunyikan latensi dengan perangkat lunak mengubah menunggu menjadi memutuskan
+Polanya sama di embed dan hashget. Begitu prefetch atau AMAC menghapus
+penantian, hambatan pindah ke instruksi inti:
+- embed: 82 instruksi untuk menjumlah 16 angka.
+- hashget AMAC: 125 instruksi per GET. Sebagian besar adalah buku-besar: slot
+  mana yang gilirannya, sedang di keadaan apa, dan baris mana yang diminta
+  berikutnya.
+
+Itu persis biaya memilih per operasi yang kita ukur di tahap 6, kini
+muncul di sisi memori. CPU biasa bisa menyembunyikan DRAM, tetapi harus
+membayarnya dengan memutuskan lebih banyak, satu instruksi demi satu.
+
+### Target S1 yang kini jelas
+- **hashget:** setiap GET butuh rata-rata 2,29 baris DRAM yang saling
+  bergantung (±230 siklus latensi). Dengan 8 penelusuran sekaligus di
+  perangkat keras, batasnya ±29 siklus per GET. Bus DRAM bukan batasnya
+  (2,29 × 4 = 9 siklus per GET). Inti cukup menyerahkan kunci dan mengambil
+  nilainya, sekitar 10 instruksi. Jadi ruang S1 terhadap AMAC kira-kira
+  **5×** waktu, dan energinya juga turun karena 115 instruksi per GET hilang.
+  Ini perkiraan; S1 yang akan mengukurnya.
+- **embed:** penjelajah yang hanya mengisi scratchpad tidak cukup, karena inti
+  masih harus menjalankan 82 instruksi per baris. S1 untuk embed harus
+  memasangkan penjelajah dengan lajur vektor atau penjumlah di jalur
+  datanya.
+- **chase:** hanya latensi per lompatan yang bisa dipotong.
 
 ## Langkah berikutnya
-1. hashget versi AMAC sebagai S0+ terkuat.
-2. S1: penjelajah memori + scratchpad.
-3. Energi: logika di netlist ASAP7, SRAM dari CACTI, DRAM per peristiwa (sumber
+1. S1: penjelajah memori untuk hashget dulu (target paling jelas), lalu
+   embed dan chase.
+2. Energi: logika di netlist ASAP7, SRAM dari CACTI, DRAM per peristiwa (sumber
    angkanya dicantumkan). Luas dalam µm².
-4. Uji kepekaan: latensi 50, 100, 150 ns, MSHR, ukuran data, dan kecondongan
-   kunci.
-5. Konfirmasi waktu di papan Nexys Video dengan DDR3, tanpa menyentuh flash.
+3. Uji kepekaan: latensi 50, 100, 150 ns, MSHR dan jumlah slot AMAC, ukuran
+   data, dan kecondongan kunci.
+4. Konfirmasi waktu di papan Nexys Video dengan DDR3, tanpa menyentuh flash.
