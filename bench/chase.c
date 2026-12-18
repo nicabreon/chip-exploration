@@ -2,27 +2,17 @@
 // Pointer chasing through DRAM (docs/memori-struktur.md): N nodes of one
 // 64-byte line each, linked in one random cycle (Sattolo's algorithm), then
 // walked once round. Every step depends on the one before, so no cache and no
-// prefetcher helps the baseline: it is the calibration case of the DRAM model
-// (about one DRAM latency per step) and the hardest case for a memory that
-// walks the structure itself.
-// The build is not measured: a store to 0x10004 marks where the walk begins.
-#include "common.h"
-
+// prefetch hint helps the conventional systems: it is the calibration case of
+// the DRAM model (about one DRAM latency per step) and the hardest case for a
+// memory that walks the structure itself.
+// The build is not measured: mark() is where the walk begins.
 #define N 16384u                   // 1 MiB of nodes, 64 times the data cache
-#define WORDS 16u                  // 32-bit words per node
+#define DRAM_WORDS (N * 16u)
+#include "dram.h"
 
-#ifdef HOST
-static uint32_t nodes_mem[N * WORDS];
-#define NODES nodes_mem
-static void mark(void) {}
-#else
-#define NODES ((uint32_t *)0x80000000u)
-static void mark(void) { *(volatile uint32_t *)0x00010004u = 1; }
-#endif
-
-// next field at word 0, value at word 1
-#define NEXT(i) NODES[((i) << 4) + 0]
-#define VAL(i) NODES[((i) << 4) + 1]
+// next field at word 0, value at word 1 of each 16-word node
+#define NEXT(i) DRAMP[((i) << 4) + 0]
+#define VAL(i) DRAMP[((i) << 4) + 1]
 
 int main(void) {
     for (uint32_t i = 0; i < N; i++) {

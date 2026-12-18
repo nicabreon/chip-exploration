@@ -4,82 +4,128 @@
 // (row activation, line read, line write) from the counters it keeps.
 //
 // - Address map: line column addr[12:6] (8 KiB rows), bank addr[15:13]
-//   (8 banks), row addr[31:16]. Open-page policy: a request to the open row
+//   (8 banks), row addr[29:16]; bit 30 is ignored (the cache's prefetch
+//   alias), bit 31 selects DRAM. Open-page policy: a request to the open row
 //   of its bank is a row hit, otherwise the bank is precharged and the new
 //   row activated.
 // - Latency in clock cycles from the request to the data, end to end
-//   (controller, PHY, device): T_HIT for a row hit, T_MISS for a row miss.
-//   At 1 GHz the defaults are 60 ns and 100 ns, the usual loaded figures of a
-//   DDR4 system; they are parameters so that the results can be redone
-//   for other values.
-// - Writes are posted: acknowledged after T_WACK cycles, their row effect
-//   applied at once.
-// - One request at a time (m_req for one cycle while idle).
+//   (controller, PHY, device), when nothing else is in the way: T_HIT for a
+//   row hit, T_MISS for a row miss. At 1 GHz the defaults are 60 ns and
+//   100 ns, the usual loaded figures of a DDR4 system.
+// - Many requests may be outstanding (each read carries an id, returned with
+//   its data). A bank is busy for T_RC cycles after an activation and T_BUS
+//   after a row hit; a later request to a busy bank starts when it is free.
+//   The data bus carries one line per T_BUS cycles (64 B / 4 ns = 16 GB/s at
+//   1 GHz, one DDR4-2133 channel); data waits for a free bus slot. Reads may
+//   so complete out of order.
+// - Writes are posted: taken at once, no response; they occupy their bank
+//   and a bus slot like a read, and change the bank's open row.
+// - With one request at a time this is the same as a fixed T_HIT / T_MISS.
 module dram_model #(
     parameter LINES = 32768,       // 2 MiB
     parameter LW = 15,             // log2(LINES)
     parameter T_HIT = 60,
     parameter T_MISS = 100,
-    parameter T_WACK = 4
+    parameter T_BUS = 4,
+    parameter T_RC = 45,
+    parameter IDW = 4,
+    parameter MAXQ = 64
 ) (
-    input  wire         clk,
-    input  wire         m_req,
-    input  wire         m_we,
-    input  wire [31:0]  m_addr,
-    input  wire [511:0] m_wdata,
-    output reg          m_ack,
-    output reg          m_rvalid,
-    output reg  [511:0] m_rdata
+    input  wire           clk,
+    input  wire           m_req,
+    input  wire           m_we,
+    input  wire [31:0]    m_addr,
+    input  wire [511:0]   m_wdata,
+    input  wire [IDW-1:0] m_id,
+    output reg            m_rvalid,
+    output reg  [IDW-1:0] m_rid,
+    output reg  [511:0]   m_rdata
 );
+    localparam RING = 2048;
     reg [511:0] mem [0:LINES-1];
-    reg [15:0]  open_row [0:7];
+    reg [13:0]  open_row [0:7];
     reg [7:0]   open_ok;
-    integer i;
-    integer reads = 0, writes = 0, acts = 0, row_hits = 0;
+    integer     bank_free [0:7];
+    reg         busy_slot [0:RING-1];
+    reg         q_v [0:MAXQ-1];
+    integer     q_t [0:MAXQ-1];
+    reg [IDW-1:0] q_id [0:MAXQ-1];
+    reg [LW-1:0]  q_line [0:MAXQ-1];
+
+    integer i, k, now = 0, start, ready, t, ok, nq;
+    integer reads = 0, writes = 0, acts = 0, row_hits = 0, max_out = 0, outstanding = 0;
     initial begin
         for (i = 0; i < LINES; i = i + 1) mem[i] = 512'd0;
+        for (i = 0; i < 8; i = i + 1) bank_free[i] = 0;
+        for (i = 0; i < RING; i = i + 1) busy_slot[i] = 1'b0;
+        for (i = 0; i < MAXQ; i = i + 1) q_v[i] = 1'b0;
         open_ok = 8'd0;
-        m_ack = 1'b0;
         m_rvalid = 1'b0;
     end
 
-    wire [2:0]  bank = m_addr[15:13];
-    wire [15:0] row = m_addr[31:16];
+    wire [2:0]    bank = m_addr[15:13];
+    wire [13:0]   row = m_addr[29:16];
     wire [LW-1:0] line = m_addr[LW+5:6];
-    wire        rhit = open_ok[bank] && open_row[bank] == row;
+    wire          rhit = open_ok[bank] && open_row[bank] == row;
 
-    integer wait_n = 0;
-    reg     busy = 1'b0, busy_we;
-    reg [LW-1:0] busy_line;
     always @(posedge clk) begin
-        m_ack <= 1'b0;
+        // `now` is the cycle that this edge ends; a response due in cycle
+        // now + 1 is put on the outputs here
         m_rvalid <= 1'b0;
-        if (m_req && !busy) begin
-            if (rhit) row_hits = row_hits + 1;
-            else acts = acts + 1;
-            open_row[bank] <= row;
-            open_ok[bank] <= 1'b1;
-            busy <= 1'b1;
-            busy_we <= m_we;
-            busy_line <= line;
+        for (k = 0; k < MAXQ; k = k + 1)
+            if (q_v[k] && q_t[k] == now + 1) begin
+                m_rvalid <= 1'b1;
+                m_rid <= q_id[k];
+                m_rdata <= mem[q_line[k]];
+                q_v[k] = 1'b0;
+                outstanding = outstanding - 1;
+            end
+        busy_slot[now % RING] = 1'b0;
+        if (m_req) begin
+            start = now > bank_free[bank] ? now : bank_free[bank];
+            if (rhit) begin
+                row_hits = row_hits + 1;
+                ready = start + T_HIT;
+                bank_free[bank] = start + T_BUS;
+            end else begin
+                acts = acts + 1;
+                ready = start + T_MISS;
+                bank_free[bank] = start + T_RC;
+            end
+            open_row[bank] = row;
+            open_ok[bank] = 1'b1;
+            // first bus slot of T_BUS free cycles at or after `ready`
+            t = m_we ? start + 1 : ready;
+            ok = 0;
+            while (!ok) begin
+                ok = 1;
+                for (i = 0; i < T_BUS; i = i + 1) if (busy_slot[(t + i) % RING]) ok = 0;
+                if (!ok) t = t + 1;
+            end
+            if (t - now > RING - 64) begin
+                $display("dram_model: horizon %0d cycles exceeds the ring", t - now);
+                $finish;
+            end
+            for (i = 0; i < T_BUS; i = i + 1) busy_slot[(t + i) % RING] = 1'b1;
             if (m_we) begin
                 writes = writes + 1;
-                mem[line] <= m_wdata;
-                wait_n = T_WACK - 1;
+                mem[line] = m_wdata;
             end else begin
                 reads = reads + 1;
-                wait_n = (rhit ? T_HIT : T_MISS) - 1;
-            end
-        end else if (busy) begin
-            if (wait_n <= 1) begin
-                busy <= 1'b0;
-                if (busy_we) m_ack <= 1'b1;
-                else begin
-                    m_rvalid <= 1'b1;
-                    m_rdata <= mem[busy_line];
+                nq = -1;
+                for (k = MAXQ - 1; k >= 0; k = k - 1) if (!q_v[k]) nq = k;
+                if (nq < 0) begin
+                    $display("dram_model: more than %0d reads outstanding", MAXQ);
+                    $finish;
                 end
+                q_v[nq] = 1'b1;
+                q_t[nq] = t;
+                q_id[nq] = m_id;
+                q_line[nq] = line;
+                outstanding = outstanding + 1;
+                if (outstanding > max_out) max_out = outstanding;
             end
-            wait_n = wait_n - 1;
         end
+        now = now + 1;
     end
 endmodule

@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hash-table GET, after a key-value store such as Redis
+// (docs/memori-struktur.md). B buckets (32 KiB) hold the first node of their
+// chain; K nodes of 32 bytes (512 KiB) hold key, value and next, inserted at
+// the head of their chain (load factor 2). Q GETs of keys drawn with a skew
+// (rank r with probability about 1/r, like Zipf with s = 1); every key is
+// present. Keys and bucket numbers of the queries are the input, made before
+// the measured region and kept in on-chip SRAM.
+// With -DPREFETCH (system S0+) the loop prefetches two steps ahead, the way
+// software pipelining does it by hand: the bucket of query q + 2*DIST, and
+// the first node of query q + DIST (whose bucket should be in the cache by
+// then). Nodes further down a chain cannot be asked for early.
+#define B 8192u
+#define K 16384u
+#define Q 2048u
+#define DIST 4u
+#define NODE0 16384u               // word offset of node 0 (64 KiB)
+#define DRAM_WORDS (NODE0 + K * 8u)
+#include "dram.h"
+
+#define BUCKET(b) DRAMP[b]
+#define KEY(n) DRAMP[NODE0 + ((n) << 3) + 0]
+#define VAL(n) DRAMP[NODE0 + ((n) << 3) + 1]
+#define NEXT(n) DRAMP[NODE0 + ((n) << 3) + 2]   // node + 1, 0 at the end
+
+// shift-add hashes (RV32I has no multiply)
+static uint32_t ha(uint32_t x) {
+    x ^= x >> 16;
+    x += x << 3;
+    x ^= x >> 11;
+    x += x << 15;
+    x ^= x >> 7;
+    return x;
+}
+static uint32_t hb(uint32_t x) {
+    x += x << 10;
+    x ^= x >> 6;
+    x += x << 3;
+    x ^= x >> 11;
+    x += x << 15;
+    return x;
+}
+static uint32_t keyof(uint32_t k) { return ha(k + 0x9e3779b9u); }
+
+static uint32_t qkey[Q], qb[Q];
+
+int main(void) {
+    for (uint32_t k = 0; k < K; k++) {
+        uint32_t key = keyof(k), b = hb(key) & (B - 1);
+        KEY(k) = key;
+        VAL(k) = xs();
+        NEXT(k) = BUCKET(b);
+        BUCKET(b) = k + 1;
+    }
+    for (uint32_t q = 0; q < Q; q++) {
+        uint32_t r = (xs() & (K - 1)) >> (xs() & 15);
+        qkey[q] = keyof(r);
+        qb[q] = hb(qkey[q]) & (B - 1);
+    }
+    mark();
+    uint32_t acc = 0, probes = 0;
+    for (uint32_t q = 0; q < Q; q++) {
+#ifdef PREFETCH
+        if (q + 2 * DIST < Q) PF(&BUCKET(qb[q + 2 * DIST]));
+        if (q + DIST < Q) {
+            uint32_t h = BUCKET(qb[q + DIST]);
+            if (h) PF(&KEY(h - 1));
+        }
+#endif
+        uint32_t key = qkey[q], p = BUCKET(qb[q]);
+        while (p) {
+            uint32_t n = p - 1;
+            probes++;
+            if (KEY(n) == key) {
+                acc = rotl(acc, 5) ^ VAL(n);
+                break;
+            }
+            p = NEXT(n);
+        }
+    }
+    done(acc ^ probes);
+    return 0;
+}

@@ -1,0 +1,17 @@
+# tools/test-dram.sh, T_HIT 60, T_MISS 100, MSHRS 8 (docs/memori-struktur.md)
+# per program: the whole run (all) and the measured region (region)
+## chase (expect a0db641a)
+all cycles 6247311 instret 804804 ireads 915894 sreads 1 swrites 3 dhits 66977 dmisses 64093 pfs 0 pfsent 0 holds 5331417 dram_reads 64093 dram_writes 47644 dram_acts 50242 dram_rowhits 61495 checksum a0db641a
+region cycles 1827449 instret 163845 ireads 196613 sreads 0 swrites 2 dhits 16391 dmisses 16377 pfs 0 pfsent 0 holds 1630836 dram_reads 16377 dram_writes 256 dram_acts 15495 dram_rowhits 1138 checksum a0db641a
+## embed (expect 466fb36c)
+all cycles 4793887 instret 2707475 ireads 3371027 sreads 4097 swrites 4099 dhits 307270 dmisses 20410 pfs 0 pfsent 0 holds 1422860 dram_reads 20410 dram_writes 16384 dram_acts 4058 dram_rowhits 32736 checksum 466fb36c
+region cycles 840208 instret 307206 ireads 438276 sreads 4096 swrites 2 dhits 61510 dmisses 4026 pfs 0 pfsent 0 holds 401932 dram_reads 4026 dram_writes 256 dram_acts 3930 dram_rowhits 352 checksum 466fb36c
+## embed-pf (expect 466fb36c)
+all cycles 4437955 instret 2736130 ireads 3399690 sreads 8189 swrites 4099 dhits 311190 dmisses 16490 pfs 4092 pfsent 4022 holds 1034173 dram_reads 20512 dram_writes 16384 dram_acts 4111 dram_rowhits 32785 checksum 466fb36c
+region cycles 484276 instret 335861 ireads 466939 sreads 8188 swrites 2 dhits 65430 dmisses 106 pfs 4092 pfsent 4022 holds 13245 dram_reads 4128 dram_writes 256 dram_acts 3983 dram_rowhits 401 checksum 466fb36c
+## hashget (expect 5fe03c22)
+all cycles 2686417 instret 768145 ireads 822443 sreads 4097 swrites 4099 dhits 72630 dmisses 24679 pfs 0 pfsent 0 holds 1857305 dram_reads 24679 dram_writes 20132 dram_acts 13355 dram_rowhits 31456 checksum 5fe03c22
+region cycles 526000 instret 77935 ireads 95367 sreads 4096 swrites 2 dhits 10907 dmisses 4479 pfs 0 pfsent 0 holds 423964 dram_reads 4479 dram_writes 256 dram_acts 3772 dram_rowhits 963 checksum 5fe03c22
+## hashget-pf (expect 5fe03c22)
+all cycles 2559604 instret 802906 ireads 857236 sreads 8181 swrites 4099 dhits 76478 dmisses 22875 pfs 4084 pfsent 2247 holds 1689571 dram_reads 25115 dram_writes 20132 dram_acts 13576 dram_rowhits 31671 checksum 5fe03c22
+region cycles 399186 instret 112695 ireads 130159 sreads 8180 swrites 2 dhits 14755 dmisses 2675 pfs 4084 pfsent 2247 holds 256230 dram_reads 4915 dram_writes 256 dram_acts 3993 dram_rowhits 1178 checksum 5fe03c22
