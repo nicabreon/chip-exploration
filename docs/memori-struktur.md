@@ -247,9 +247,85 @@ membayarnya dengan memutuskan lebih banyak, satu instruksi demi satu.
   datanya.
 - **chase:** hanya latensi per lompatan yang bisa dipotong.
 
+## Langkah 4: chase yang ditata ulang oleh perangkat lunak (selesai)
+
+### Pertanyaan
+Satu rantai bergantung tidak bisa dipercepat dengan prefetch atau AMAC, karena
+N lompatan bergantung butuh paling sedikit N × latensi. Jalan keluarnya
+mengubah struktur: menata ulang letak simpul supaya urutan penelusuran sama
+dengan urutan alamat. Inilah gagasan "memori yang menata dirinya" ala
+Blueshift. Langkah ini mengukur berapa ongkosnya kalau CPU biasa yang
+melakukannya, sebagai pembanding untuk versi perangkat keras nanti.
+
+### Programnya (`bench/chaselin.c`)
+Rantai acak yang sama dengan chase (benih dan simpul sama), lalu dua fase yang
+diukur terpisah:
+1. **Tata ulang:** telusuri list lama sekali, salin setiap simpul ke area baru
+   sesuai urutan penelusuran (simpul ke-k di baris ke-k), dan set `next`-nya
+   ke k+1.
+   - List ini satu-satunya pemegang pointernya, jadi tidak ada pointer lain
+     yang perlu diperbaiki. Pada umumnya semua pointer itu perlu diperbaiki,
+     dan itu menambah ongkos.
+2. **Telusuri list baru**, tetap lewat field `next`-nya.
+
+Versi `-pf` memberi petunjuk prefetch 8 simpul di depan, baik untuk tujuan
+salinan maupun untuk penelusuran list baru. Ini berlaku karena letaknya kini
+berurutan. Testbench kini mencetak baris "phase" untuk setiap tanda tambahan.
+
+### Hasil (per simpul)
+
+| Fase | Versi | Siklus | Instruksi | Menunggu | Baca / tulis DRAM | Row hit DRAM |
+| --- | --- | --- | --- | --- | --- | --- |
+| Telusuri list acak (chase, S0) | – | 111,5 | 10,0 | 89% | 1,00 / 0,02 | 7% |
+| Tata ulang | tanpa petunjuk | 180,3 | 10,0 | 93% | 2,00 / 1,01 | 56% |
+| Tata ulang | `-pf` | 122,5 | 17,0 | 84% | 2,03 / 1,01 | 56% |
+| Telusuri list baru | tanpa petunjuk | 75,3 | 11,0 | 83% | 1,00 / 0,01 | 99% |
+| Telusuri list baru | `-pf` | **21,0** | 18,0 | **4,8%** | 1,00 / 0,01 | 99% |
+
+Sumber: `results/dram-s0.txt`, baris `phase` (tata ulang) dan `region`
+(telusuri list baru).
+
+### Yang terbaca
+- **Penelusuran sesudah ditata ulang mencapai target: tunggu 4,8%, 5,3× lebih
+  cepat** dari list acak (21,0 vs 111,5 siklus).
+  - Sisa penantiannya tepat satu siklus per baris: siklus F1 saat cache
+    menerima baris dari DRAM. Jadi penantian DRAM-nya sendiri sudah hilang.
+  - Tanpa petunjuk prefetch, letak berurutan hanya membantu lewat row hit
+    DRAM (latensi 60, bukan 100), jadi 75,3 siklus.
+- **Petunjuk prefetch hampir menggandakan instruksi** di loop sekecil ini
+  (10 → 18). Prefetcher sekuensial di perangkat keras akan menghapus ongkos
+  ini. CPU modern punya prefetcher itu; cache kita belum.
+- **Menata ulang mahal: 122,5 siklus per simpul**, lebih mahal dari satu kali
+  penelusuran list acak. Penataan tidak bisa lepas dari penelusuran list lama,
+  yang tetap satu rantai bergantung. Ditambah lagi, setiap simpul baru harus
+  dibaca dulu dari DRAM sebelum ditulis (cache write-allocate), dan ditulis
+  balik nanti. Lalu lintas DRAM-nya 2 baca + 1 tulis per simpul.
+- **Titik impas: sekitar 1,35 penelusuran.** Penataan ulang oleh perangkat
+  lunak rugi kalau list hanya ditelusuri sekali, dan untung sejak penelusuran
+  kedua:
+
+| Jumlah penelusuran | List acak (juta siklus) | Tata ulang + telusuri (juta siklus) | Untung |
+| --- | --- | --- | --- |
+| 1 | 1,83 | 2,35 | 0,78× (rugi) |
+| 2 | 3,65 | 2,69 | 1,36× |
+| 10 | 18,3 | 5,45 | 3,4× |
+| banyak | – | – | mendekati 5,3× |
+
+### Apa yang bisa diubah oleh penataan di sisi memori (S1)
+Ongkos 122,5 siklus per simpul di atas adalah sasaran perangkat keras:
+- Penelusuran list lama tetap rantai bergantung, tetapi latensi per lompatan
+  lebih pendek karena mesinnya dekat DRAM.
+- Tidak ada instruksi CPU (sekarang 17 per simpul), dan data tidak lewat cache
+  maupun bus ke CPU.
+- Tidak perlu membaca simpul tujuan sebelum menulisnya, karena satu baris
+  penuh ditulis sekaligus. Lalu lintasnya 1 baca + 1 tulis, bukan 2 + 1.
+- Bisa dikerjakan di latar belakang saat CPU melakukan hal lain, sehingga
+  titik impasnya bergeser ke bawah 1.
+Seberapa besar keuntungan itu, S1 yang akan mengukurnya.
+
 ## Langkah berikutnya
 1. S1: penjelajah memori untuk hashget dulu (target paling jelas), lalu
-   embed dan chase.
+   embed dan chase. Untuk chase, termasuk penata ulang di sisi memori.
 2. Energi: logika di netlist ASAP7, SRAM dari CACTI, DRAM per peristiwa (sumber
    angkanya dicantumkan). Luas dalam µm².
 3. Uji kepekaan: latensi 50, 100, 150 ns, MSHR dan jumlah slot AMAC, ukuran

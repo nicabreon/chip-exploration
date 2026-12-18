@@ -8,7 +8,9 @@
 // SRAM at 0, loaded from PROG, as in tb/tb_rv32.v; addresses with bit 31 set
 // are DRAM.
 // A store to 0x10004 marks the start of the measured region; a store to
-// 0x10000 ends the run with the checksum.
+// 0x10000 ends the run with the checksum. A program may mark more than once:
+// each later mark prints a "phase" line for the stretch since the previous
+// mark, and "region" is then the stretch from the last mark to the end.
 // Prints the whole run ("all"), then the region alone ("region"):
 //   cycles instret ireads sreads swrites dhits dmisses pfs pfsent holds
 //   dram_reads dram_writes dram_acts dram_rowhits checksum
@@ -97,7 +99,8 @@ module tb_rv32_dram;
     endtask
     task show(input integer region, input integer base);
         begin
-            if (region) $write("region ");
+            if (region == 2) $write("phase ");
+            else if (region) $write("region ");
             else $write("all ");
             $display("cycles %0d instret %0d ireads %0d sreads %0d swrites %0d dhits %0d dmisses %0d pfs %0d pfsent %0d holds %0d dram_reads %0d dram_writes %0d dram_acts %0d dram_rowhits %0d checksum %08x",
                      c[0] - base * m[0], c[1] - base * m[1], c[2] - base * m[2],
@@ -121,6 +124,7 @@ module tb_rv32_dram;
                     done <= 1;
                     sum <= sw;
                 end else if (sa == 32'h00010004) begin
+                    if (marked) show(2, 1);
                     marked <= 1;
                     snap;
                 end else if (sa < 32'h00010000) begin

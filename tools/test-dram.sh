@@ -9,7 +9,8 @@
 # 2. Each DRAM program must give the host's checksum; its "region" line is
 #    the measurement, kept in target/dram/NAME.THIT.TMISS.MSHRS.txt.
 # Env: T_HIT, T_MISS (cycles, default 60 and 100), MSHRS (default 8),
-# DPROGS (default "chase embed embed-pf embed-amac hashget hashget-pf hashget-amac";
+# DPROGS (default "chase chaselin chaselin-pf embed embed-pf embed-amac
+# hashget hashget-pf hashget-amac";
 # run in parallel).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,7 +18,7 @@ T_HIT=${T_HIT:-60}
 T_MISS=${T_MISS:-100}
 MSHRS=${MSHRS:-8}
 case $MSHRS in 1) MW=1 ;; 2) MW=1 ;; 4) MW=2 ;; 8) MW=3 ;; 16) MW=4 ;; *) echo "MSHRS: 1 2 4 8 16"; exit 2 ;; esac
-DPROGS=${DPROGS:-chase embed embed-pf embed-amac hashget hashget-pf hashget-amac}
+DPROGS=${DPROGS:-chase chaselin chaselin-pf embed embed-pf embed-amac hashget hashget-pf hashget-amac}
 OUT=target/dram
 mkdir -p "$OUT"
 PROGS="sort hash parse $DPROGS" tools/build-bench.sh 2>&1 | grep -v 'RWX permissions' >/dev/null
@@ -28,7 +29,7 @@ run() {   # prog -> output lines
     iverilog -g2005 -Wno-timescale -o "$v" -DPROG="\"$B/$1.hex\"" \
         -DT_HIT=$T_HIT -DT_MISS=$T_MISS -DMSHRS=$MSHRS -DMW=$MW \
         tb/tb_rv32_dram.v tb/dram_model.v rtl/ref/rv32_core.v rtl/ref/dcache.v rtl/ref/sram_line.v
-    vvp -n "$v" | grep -E '^(all|region|TIMEOUT|dcache|dram_model)'
+    vvp -n "$v" | grep -E '^(all|phase|region|TIMEOUT|dcache|dram_model)'
 }
 for p in sort hash parse; do
     iverilog -g2005 -Wno-timescale -o "$OUT/$p.plain.vvp" -DPROG="\"$B/$p.hex\"" \
