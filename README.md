@@ -1,37 +1,54 @@
-# What costs energy is deciding, not moving data
+# Chip exploration
 
-Measurements behind one claim: on a 7 nm chip, carrying data to a neighbour
-is cheap (about one add), while the machinery that decides, for every
-operation, which data to use and where the result goes is expensive. So are
-long trips across the die and off-chip to DRAM.
+This repository is a search for a better chip concept: build an idea, measure it
+against strong opponents, then keep it or drop it. **The final concept has not been
+found yet.** Ideas that failed are kept on purpose, with their code and numbers, so
+that nobody has to walk the same road again.
 
-This repository explores chip concepts: build an idea, measure it, then keep
-or drop it. The final concept has not been found yet. So far:
+## The story so far
 
-- **A sea of small cells** without a central CPU: works on an FPGA, but
-  dropped, because its dataflow cells used 2.8–3.7× the energy of a simple
-  in-order core.
-- **A memory-side walker**, the current candidate: a small unit beside the
-  DRAM controller that is told the shape of a data structure once and then
-  follows hash chains and lists, or sums table rows, for many requests. On an
-  FPGA board running Linux it answers hash lookups in a 544 KiB table
-  7.2–8.1× faster than the best software on the same core, handing the table
-  over included ([docs/papan-rocket.md](docs/papan-rocket.md), in Indonesian).
-  Its energy on the board has not been measured.
+1. **It started from a common belief:** computing is cheap, moving data is
+   expensive. If so, the best chip is one whose data stays where it is. That gave
+   the *sea of cells* (*lautan sel* in Indonesian): many small cells, each with its
+   own memory and compute, no central CPU, talking only to their neighbours.
+2. **It worked.** A hop to a neighbour costs about as much as one add, and 49 cells
+   ran an AI layer 2.7 million times on an FPGA without an error.
+3. **It lost.** Against a systolic array it used 1.25× the energy at large batches;
+   on general code, dataflow cells used 2.8–3.7× the energy of a simple in-order
+   CPU core. The cells were dropped.
+4. **Losing showed why.** What costs energy is not carrying data to a neighbour but
+   *deciding*, for every operation, which data to use and where the result goes:
+   about 76% of an instruction's energy in that CPU core. The other large cost is
+   the long trip to DRAM. Hence the rule used since then: **decide once, for many
+   operations.**
+5. **The same rule, applied to memory, gave the walker:** a small unit beside the
+   DRAM controller that is told the shape of a data structure once and then follows
+   hash chains and lists, or sums table rows, for many requests.
+6. **The walker held up on real hardware.** On an FPGA running Linux it answers hash
+   lookups in a 544 KiB table 7.2–8.1× faster than the best software on the same
+   core, handing the table over included. It loses when the table changes more
+   often than about every 64–128 lookups.
 
-- **Report:** [docs/report.md](docs/report.md) (English).
-- **How to check every number:** [VERIFY.md](VERIFY.md).
-- **Outputs the tools gave here:** [results/](results/).
+**Where this stands:** the walker is the strongest candidate so far, not the answer.
+Its energy on the board has not been measured, it has only run at 50 MHz, and it
+does nothing yet about the cost of deciding inside the CPU core itself.
 
-The evidence comes from a research project called *lautan sel* ("sea of
-cells"): a processor concept with no central CPU, made of many small cells
-that each hold memory and compute and talk only to their neighbours. To test
-it, the cell, a vector variant of it, a systolic array, an in-order RV32I
-core and a dataflow cell were written in Verilog and measured the same way:
-synthesis onto the ASAP7 7 nm standard-cell library, gate-level simulation
-of real workloads, and energy from every toggle.
+## Where to read on
 
-## Main results (measured, ASAP7 7 nm)
+- **The full story**, with why each step led to the next and which files belong to
+  it: [docs/cerita.md](docs/cerita.md) (Indonesian).
+- **The energy finding** (steps 1–4): [docs/report.md](docs/report.md), "What costs
+  energy is deciding, not moving data" (English).
+- **The walker on the board** (step 6): [docs/papan-rocket.md](docs/papan-rocket.md)
+  (Indonesian).
+- **How to check every number:** [VERIFY.md](VERIFY.md); the outputs the tools gave
+  here are in [results/](results/).
+
+The energy numbers were all measured the same way: designs written in Verilog,
+synthesised onto the ASAP7 7 nm standard-cell library, simulated at gate level on
+real workloads, with energy counted from every toggle.
+
+## Energy results (measured, ASAP7 7 nm)
 
 | | Energy | Deciding share |
 | --- | --- | --- |
@@ -73,7 +90,7 @@ the numbers.
 | `sim/` | cell simulator (Rust, no external crates) |
 | `tools/` | measurement and test scripts, the Liberty energy counter, the dataflow model |
 | `fpga/` | Nexys Video pin constraints; `fpga/rocket` what LiteX, rocket-chip and Buildroot need for the Rocket SoC |
-| `docs/` | the report and the stage notes |
+| `docs/` | the story, the report and the stage notes |
 | `results/` | outputs of the measurement scripts on the author's machine |
 
 ## Licence
