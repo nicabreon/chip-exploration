@@ -31,7 +31,7 @@ static void mark(void) {}
 #include <stdlib.h>
 #include <sys/mman.h>
 static uint32_t *dram_mem;
-__attribute__((constructor)) static void dram_map(void) {
+__attribute__((constructor(199))) static void dram_map(void) {
     _Static_assert(DRAM_WORDS * 4u <= 2u << 20, "more than one huge page");
     void *p = mmap(0, 2u << 20, PROT_READ | PROT_WRITE,
                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_HUGETLB, -1, 0);
@@ -56,16 +56,14 @@ static uint32_t walk_phys;
 static long long walk_push;
 #define WREG(o) wreg[(o) >> 2]
 #define W_ADDR(p) (walk_phys + (uint32_t)((char *)(p) - (char *)dram_mem))
-// Rocket has no user instruction that writes the data cache back, so push
-// the table's dirty lines out by reading 1 MiB of other memory (many times
-// the 16 KiB cache, whose replacement is random). Done before the measured
-// region: it is the cost of building the table, not of a GET. Its time is
-// printed.
-#define CLEAN_WORDS (1u << 18)
-static uint32_t clean_mem[CLEAN_WORDS] __attribute__((aligned(64)));
-static void walk_setup(void) {
-    struct timespec a, b;
+// Rocket has no user instruction that writes the data cache back; the walker's
+// own command does it (rtl/board/walk_clean.v): it watches from walk_open(),
+// before the table is built, which lines the cache may hold, and writes back
+// those of the table. Done before the measured region: it is the cost of
+// building the table, not of a GET. Its time is printed.
+__attribute__((constructor(200))) static void walk_open(void) {
     uint64_t e = 0;
+    dram_mem[0] = 0;                   // the page must be there
     int f = open("/proc/self/pagemap", O_RDONLY);
     if (f < 0 || pread(f, &e, 8, (off_t)((uintptr_t)dram_mem / 4096 * 8)) != 8 ||
         !(e >> 63) || !(e & ((1ull << 55) - 1))) {
@@ -82,11 +80,17 @@ static void walk_setup(void) {
     }
     wreg = m;
     walk_phys = (uint32_t)pa;
-    for (uint32_t i = 0; i < CLEAN_WORDS; i += 1024) clean_mem[i] = i;   // real pages, not the zero page
+    WREG(0xb0) = walk_phys;
+}
+static uint32_t walk_lines;
+static void walk_setup(void) {
+    struct timespec a, b;
     clock_gettime(CLOCK_MONOTONIC, &a);
-    for (uint32_t i = 0; i < CLEAN_WORDS; i += 16) (void)*(volatile uint32_t *)&clean_mem[i];
     __asm__ volatile("fence" ::: "memory");
+    *(volatile uint64_t *)&WREG(0xa0) = (uint64_t)((DRAM_WORDS + 15) / 16) << 32 | walk_phys;
+    while (WREG(0xa8)) ;
     clock_gettime(CLOCK_MONOTONIC, &b);
+    walk_lines = WREG(0xac);
     walk_push = (long long)(b.tv_sec - a.tv_sec) * 1000000000LL + (b.tv_nsec - a.tv_nsec);
 }
 #define CACHE_CLEAN() ((void)0)
@@ -100,8 +104,8 @@ static void walk_meter(void) {
     walk_s |= (uint64_t)WREG(0x54) << 32;
 }
 static void walk_report(void) {
-    fprintf(stderr, "WALK table %08x, cache push %lld ns, meter: %llu cycles, reads in flight x100 %llu\n",
-            (unsigned)walk_phys, walk_push, (unsigned long long)walk_c,
+    fprintf(stderr, "WALK table %08x, handed over in %lld ns (%u of %u lines read), meter: %llu cycles, reads in flight x100 %llu\n",
+            (unsigned)walk_phys, walk_push, (unsigned)walk_lines, (unsigned)((DRAM_WORDS + 15) / 16), (unsigned long long)walk_c,
             (unsigned long long)(walk_c ? walk_s * 100 / walk_c : 0));
 }
 #define WALK_METER() walk_meter()

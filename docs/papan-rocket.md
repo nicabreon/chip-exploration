@@ -7,11 +7,16 @@ RV32I dan model DRAM buatan kita sendiri. Apakah keunggulannya bertahan di
 perangkat keras sungguhan: inti 64-bit yang bukan buatan kita, DDR3 sungguhan,
 dan Linux biasa?
 
-**Jawaban singkat:** ya, untuk pencarian tabel hash. 2.048 GET selesai dalam
-rata-rata 1,53 ms, lawan 8,82 ms untuk perangkat lunak terbaik di inti yang
-sama: **5,8× lebih cepat**, dengan checksum yang sama. Syaratnya, tabel sudah
-didorong dari cache ke DRAM. Cara kita melakukannya sekarang makan 17,7 ms,
-jadi untuk satu borongan saja walker malah kalah (lihat "Batasannya").
+**Jawaban singkat:** ya, untuk pencarian tabel hash. Menyerahkan tabel yang baru
+dibangun ke walker lalu mengerjakan 2.048 GET makan rata-rata 1,76 ms, lawan
+8,89 ms untuk perangkat lunak terbaik di inti yang sama: **5,0× lebih cepat**,
+dengan checksum yang sama. Tanpa ongkos serah-terima, bagian GET-nya 1,25 ms
+(7,1×).
+
+**Koreksi.** Versi pertama halaman ini memakai bitstream yang mode borongannya
+salah menjawab sekitar satu dari 1,4 juta GET. Penyebab dan perbaikannya ada di
+"GET yang salah". Angka di bawah diukur di bitstream yang sudah diperbaiki,
+kecuali yang ditandai.
 
 Semua angka di halaman ini diukur di papan pada 21 Desember 2026, kecuali yang
 ditandai perkiraan. Mentahnya ada di `results/board-rocket.txt`.
@@ -34,6 +39,8 @@ Rocket, LiteX, dan LiteDRAM adalah proyek terbuka orang lain. Buatan kita:
   seluruh larik GET. Mesin ini membaca kunci dan nomor bucket dari memori,
   menyuapi walker, lalu menulis nilainya kembali sesuai urutan, lewat port DMA
   Rocket yang koheren dengan cache.
+- **`rtl/board/walk_clean.v`:** menyerahkan tabel ke walker, yaitu menulis balik
+  baris tabel yang masih ada di cache CPU (lihat "Menyerahkan tabel").
 - **`tools/soc_nexys_walker.py`:** merangkai semuanya di LiteX, ditambah
   JTAGBone, yaitu jalur dari PC ke memori papan lewat kabel pemrograman.
 
@@ -52,17 +59,17 @@ Pembanding perangkat lunaknya dibuat sekuat mungkin:
 
 ## Hasil
 
-| 2.048 GET | Waktu | Terhadap perangkat lunak terbaik |
-| --- | --- | --- |
-| hashget, halaman 4 KiB | 11,4 ms (3 uji) | 0,8× |
-| hashget, huge page | 9,1 ms (3 uji) | 1,0× |
-| hashget AMAC, huge page | 10,6 ms (3 uji) | 0,8× |
-| **hashget prefetch, huge page** (perangkat lunak terbaik) | **8,82 ms** (10 uji; 8,56–9,29) | 1 |
-| walker, perintah satu per satu lewat register | 3,94 ms (3 uji) | 2,2× |
-| **walker, borongan, satu port DRAM per bank** | **1,53 ms** (20 uji; 1,05–3,46) | **5,8×** |
+| 2.048 GET | GET saja | Serah-terima | Jumlah | Terhadap perangkat lunak terbaik |
+| --- | --- | --- | --- | --- |
+| hashget, halaman 4 KiB (3 uji) | 11,7 ms | – | 11,7 ms | 0,8× |
+| hashget, huge page (3 uji) | 9,3 ms | – | 9,3 ms | 1,0× |
+| hashget AMAC, huge page (3 uji) | 10,7 ms | – | 10,7 ms | 0,8× |
+| **hashget prefetch, huge page** (perangkat lunak terbaik, 20 uji) | **8,89 ms** (8,49–9,47) | – | **8,89 ms** | 1 |
+| walker, perintah satu per satu lewat register (5 uji) | 3,63 ms | 0,57 ms | 4,20 ms | 2,1× |
+| **walker, borongan** (20 uji) | **1,25 ms** (0,91–1,79) | 0,51 ms (0,39–1,28) | **1,76 ms** (1,32–2,94) | **5,0×** |
 
-Angkanya rata-rata, termasuk selaan Linux (lihat di bawah). Pada 10 dari 20 uji
-borongan yang tidak kena selaan, rata-ratanya 1,07 ms.
+Angkanya rata-rata, termasuk selaan Linux (lihat di bawah). Pada 12 dari 20 uji
+borongan yang GET-nya tidak kena selaan, rata-ratanya 0,93 ms.
 
 AMAC adalah perangkat lunak terbaik di simulasi, tetapi di Rocket kalah dari
 prefetch biasa.
@@ -70,7 +77,8 @@ prefetch biasa.
 ### Dari mana percepatannya
 
 Setiap kali satu hambatan hilang, yang berikutnya diukur dulu sebelum
-dikerjakan:
+dikerjakan (diukur di bitstream sebelum perbaikan; kesalahan sejarang itu tidak
+mengubah waktunya):
 
 1. **Perintah satu per satu (3,94 ms).** Satu tulis dan satu baca register
    makan sekitar 1.020 ns, atau 51 siklus. Walker rata-rata hanya mengerjakan
@@ -88,9 +96,34 @@ dikerjakan:
 
    Batas berikutnya adalah jumlah konteks walker, yaitu 8.
 
+### Menyerahkan tabel
+
+Walker membaca DRAM langsung, jadi baris tabel yang masih ada di cache CPU dan
+belum tertulis harus ditulis balik dulu. Rocket di sini tidak punya perintah
+untuk itu dari program biasa.
+
+| Cara, 8.192 simpul baru diubah semua | Waktu | Nilai basi |
+| --- | --- | --- |
+| tidak melakukan apa-apa (pembanding: ujinya memang peka) | – | sekitar 360 per putaran |
+| membaca 1 MiB data lain sampai cache terdesak (cara lama) | 17,7 ms | 0 |
+| **perintah walker (`walk_clean.v`)** | **0,27 ms** | **0 dari 700 putaran** |
+| perintah yang sama, 1–2.048 simpul acak diubah | 0,42 ms | 0 dari 700 putaran |
+
+- **Cara kerjanya:** membaca satu baris lewat port DMA koheren membuat cache
+  menulis balik baris itu. Yang mahal adalah membaca seluruh tabel begitu. Jadi
+  modul ini mengamati port memori CPU dan menyimpan satu bit per baris: menyala
+  saat baris dibaca ke cache, padam saat ditulis balik. Hanya baris yang
+  bitnya menyala yang dibaca.
+- Untuk hashget itu rata-rata 595 dari 9.216 baris, 0,41 ms tanpa selaan. Cache
+  hanya memuat 256 baris; sisanya kemungkinan besar baris yang pernah dibaca
+  lalu dibuang tanpa ditulis, dan modul tidak bisa melihat itu.
+- **Batasnya:** daerah yang diamati 2 MiB dan harus ditetapkan sebelum tabel
+  dibangun. Memori harus menjawab tulisan secara berurutan, seperti LiteDRAM.
+- Ongkosnya 376 LUT dan satu block RAM.
+
 ### Selaan Linux
 
-Uji borongan terbagi menjadi sekitar 1,06 ms dan 1,8 ms. Penyebabnya *tick*
+Uji borongan terbagi menjadi sekitar 0,93 ms dan 1,7 ms. Penyebabnya *tick*
 kernel: setiap 4 ms (250 Hz), CPU diambil 0,5–0,7 ms (`bench/jitter.c`), lama
 karena inti hanya 50 MHz. Uji 1 ms kadang kena, kadang tidak. Karena itu
 bandingkan rata-rata banyak uji, jangan satu uji pendek.
@@ -103,25 +136,40 @@ bandingkan rata-rata banyak uji, jangan satu uji pendek.
 | + walker, meteran, JTAGBone | 41.026 | 1,07 ns |
 | + borongan | 42.154 | 0,07 ns |
 | + satu port DRAM per bank | 42.925 | 0,34 ns |
+| + serah-terima tabel, perbaikan GET yang salah | 43.424 | 0,47 ns |
 
-- `walker_litedram` seluruhnya 3.605 LUT, 8,4% dari desain: walker 1.120,
-  borongan 682, sisanya jembatan DRAM, register, dan meteran. Rocket sendiri
-  35.357.
+- `walker_litedram` seluruhnya 4.040 LUT, 9,3% dari desain: walker 1.054,
+  borongan 733, serah-terima 376, sisanya jembatan DRAM, register, dan meteran.
+  Rocket sendiri 35.289.
 - Pada build borongan, jalur terpanjang ada di pembagi bilangan pecahan
   Rocket, bukan di walker. Naik-turunnya sisa waktu berasal dari penempatan.
 
+## GET yang salah
+
+Bitstream borongan yang pertama menjawab "tidak ada" untuk 64 dari 88,8 juta
+GET, padahal kuncinya ada. Diulang sendirian, GET yang sama benar.
+- **Pola:** yang tercatat selalu GET pertama dari satu baris kunci (nomornya
+  kelipatan 16), apa pun yang sedang dikerjakan CPU.
+- **Penyebab:** Vivado menaruh dua penyangga kecil di `walk_batch.v` ke block RAM.
+  Kata yang dibaca tepat saat ditulis bisa keluar dengan isi lama, jadi walker
+  mencari kunci yang salah. Vivado memperingatkannya (Synth 8-6430) dan kita
+  melewatkannya. Simulasi RTL tidak bisa memperlihatkannya.
+- **Perbaikan:** penyangga itu dipaksa ke RAM terdistribusi, dan
+  `tools/rocket-soc.sh` menolak bitstream kalau peringatan itu muncul lagi untuk
+  bagian walker.
+- **Bukti:** 154,9 juta GET di bitstream baru dalam dua kali boot, 0 yang salah
+  (`bench/walkstress.c`). Dengan laju lama seharusnya sekitar 112.
+
+Uji checksum biasa terlalu pendek untuk ini: satu putaran 27 uji hanya memuat
+sekitar 6.000 GET borongan.
+
 ## Batasannya
 
-- **Dorongan cache belum masuk ke angka di atas.** Walker membaca DRAM langsung,
-  jadi tabel yang baru dibangun harus keluar dulu dari cache CPU. Rocket di sini
-  tidak punya perintah untuk itu dari program biasa, jadi kita membaca 1 MiB
-  data lain: rata-rata 17,7 ms, sekali setiap tabel berubah.
-  - Satu borongan 2.048 GET: 17,7 + 1,5 ms, **kalah** dari 8,8 ms.
-  - Titik impasnya 2,4 borongan, sekitar 5.000 GET per perubahan tabel.
-  - Cache-nya hanya 256 baris, jadi perintah *clean* seperti di simulasi
-    semestinya jauh lebih murah. Itu belum dibuat di sini. Di simulasi,
-    ongkosnya memang sudah dihitung.
-- **Tabel harus di satu huge page**, karena walker memakai alamat fisik.
+- **Walker baru menang kalau GET-nya cukup banyak.** Serah-terima 0,51 ms
+  terbayar setelah kira-kira 140 GET per perubahan tabel (perkiraan dari
+  rata-rata di atas).
+- **Tabel harus di satu huge page**, karena walker memakai alamat fisik. CPU tidak
+  boleh mengubah tabel selama walker bekerja.
 - **Energi belum diukur.** Percepatan tidak otomatis berarti hemat: walker
   membaca DRAM lebih sering daripada CPU, karena ia tidak punya cache.
 - **Pembandingnya inti *in-order* tanpa L2.** Inti *out-of-order* bisa menumpuk
@@ -138,6 +186,9 @@ bandingkan rata-rata banyak uji, jangan satu uji pendek.
 - **Waktu harus dibaca sebelum menghentikan penghitung.** Panggilan sistem
   penghitung menambah sekitar 0,7 ms kalau ikut terukur. Kolom `cycles` di hasil
   mentah masih memuatnya, jadi yang dipakai adalah `ns`.
+- **Baca peringatan alat, dan uji lama.** Kesalahan satu per 1,4 juta hanya
+  kelihatan setelah puluhan juta GET, padahal peringatannya ada di log sejak
+  build pertama.
 - **Periksa image yang dikirim.** Hasil 18 Desember ditarik karena yang terkirim
   ternyata image lama. Sekarang setiap salinan dibandingkan byte per byte.
 - **Linux lewat JTAG.** Lewat serial, pengiriman makan 231 detik; lewat JTAG 39
@@ -156,16 +207,17 @@ Yang diperlukan di luar repositori ini:
 
 | Langkah | Perintah | Waktu |
 | --- | --- | --- |
-| Simulasi walker papan, termasuk 7 kesalahan sengaja | `tools/test-walker-board.py` | beberapa detik sampai 2 menit |
+| Simulasi walker papan, termasuk 17 kesalahan sengaja | `tools/test-walker-board.py` | setengah menit |
 | Bitstream | `tools/rocket-soc.sh` | ±14 menit |
 | Linux + program | `tools/rocket-linux.sh` | 1–2 menit kalau sudah pernah |
-| Boot dan uji (Windows, dari `%TEMP%\litex-rocket`) | `powershell -File board-boot.ps1 -Bit board-ports.bit -Commands cmds.txt` | ±2,5 menit |
+| Boot dan uji (Windows, dari `%TEMP%\litex-rocket`) | `powershell -File board-boot.ps1 -Bit board-clean.bit -Commands cmds.txt` | ±2,5 menit |
 | Kirim program kecil ke Linux yang sedang jalan | `python board-send.py COM3 1000000 console.log -f FILE -c 'PERINTAH'` | beberapa detik |
+| Uji lama di papan | `/root/bench/walkstress 15`, `/root/bench/cleandiag 700 hp` | 1–2 menit |
 
 Langkah-langkah ini sudah dicoba dari awal sampai akhir pada 21 Desember 2026,
-kecuali membangkitkan Rocket dan menyiapkan LiteX dan Buildroot. Bitstream-nya
-tidak identik dengan yang pertama (sisa waktu 0,68 ns, bukan 0,34), tetapi
-ke-27 uji di papan memberi checksum yang benar dan waktu yang setara.
+kecuali membangkitkan Rocket dan menyiapkan LiteX dan Buildroot. Bitstream
+`board-clean.bit` dan image Linux dibangun dari skrip ini. Ke-27 uji di papan
+memberi checksum yang benar dan waktu yang setara dengan tabel di atas.
 
 `cmds.txt` cukup berisi `/root/bench/run.sh`. Yang ditulis hanya memori
 konfigurasi FPGA dan DDR3. Flash dan kartu SD tidak disentuh.

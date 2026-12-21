@@ -397,9 +397,12 @@ Linux. Untuk hashget dengan tabel dan kunci yang sama:
 
 | Sistem | 2.048 GET | Terhadap S0+ |
 | --- | --- | --- |
-| S0+ (prefetch, huge page): terbaik di papan | 8,82 ms | 1 |
-| S1, perintah satu per satu | 3,94 ms | 2,2× |
-| S1, borongan, satu port DRAM per bank | **1,53 ms** | **5,8×** |
+| S0+ (prefetch, huge page): terbaik di papan | 8,89 ms | 1 |
+| S1, perintah satu per satu | 4,20 ms | 2,1× |
+| S1, borongan, satu port DRAM per bank | **1,76 ms** | **5,0×** |
+
+Waktu S1 sudah termasuk menyerahkan tabel dari cache ke DRAM, rata-rata 0,5 ms
+(`rtl/board/walk_clean.v`).
 
 - Arahnya sama dengan simulasi: S1 menang jauh dari perangkat lunak terbaik.
   Angkanya tidak bisa dibandingkan langsung, karena inti, clock, dan DRAM-nya
@@ -408,9 +411,11 @@ Linux. Untuk hashget dengan tabel dan kunci yang sama:
   per satu, walker lebih banyak menunggu CPU. Satu perintah untuk seluruh
   larik menghapus itu: "putuskan sekali" berlaku juga untuk cara menyuruh
   walker.
-- Berbeda dengan simulasi, ongkos mendorong tabel dari cache ke DRAM (17,7 ms,
-  caranya masih kasar) belum termasuk. Dengan ongkos itu, S1 baru untung
-  setelah 2,4 borongan per perubahan tabel.
+- **Serah-terima tabel bisa murah kalau dicatat siapa yang memegang apa.**
+  Membersihkan cache dengan cara kasar makan 17,7 ms; dengan satu bit per baris
+  tabel, 0,5 ms.
+- Bitstream borongan yang pertama salah menjawab satu dari 1,4 juta GET. Sudah
+  diperbaiki dan angkanya diukur ulang (`docs/papan-rocket.md`).
 
 ## Langkah berikutnya
 1. **Pembanding *out-of-order*.** Inti yang bisa menumpuk miss sendiri adalah
@@ -420,9 +425,8 @@ Linux. Untuk hashget dengan tabel dan kunci yang sama:
    (`tools/measure-dram-energy.sh` sudah ada, belum dijalankan sampai selesai).
    Ini yang menentukan apakah 4,26 baca DRAM per GET tertutup oleh instruksi
    yang hilang.
-3. Perintah *clean* yang murah di papan, supaya ongkos menyerahkan tabel wajar.
-4. Cache kecil untuk walker (baris populer).
-5. S1 untuk chase: penata ulang di sisi memori. Untuk embed: walker +
+3. Cache kecil untuk walker (baris populer).
+4. S1 untuk chase: penata ulang di sisi memori. Untuk embed: walker +
    penjumlah.
-6. Uji kepekaan: latensi 50, 100, 150 ns, MSHR dan jumlah slot AMAC, ukuran
+5. Uji kepekaan: latensi 50, 100, 150 ns, MSHR dan jumlah slot AMAC, ukuran
    data, dan kecondongan kunci.

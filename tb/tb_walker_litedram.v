@@ -5,7 +5,9 @@
 // outstanding, each value checked against the table; then the meter. Then
 // batches of several lengths through the AXI port, with a memory model that
 // answers the two query arrays in any order, beat by beat, with random
-// stalls; every value and the words around the value array are checked.
+// stalls; every value and the words around the value array are checked. Last,
+// walk_clean's registers, its reads beside a batch, and the watched port (the
+// module itself is tested in tb_walk_clean.v).
 // Prints "PASS walker_litedram ..." or "FAIL ...".
 `timescale 1ns/1ps
 module tb_walker_litedram;
@@ -31,20 +33,25 @@ module tb_walker_litedram;
     wire        ar_valid, r_ready, aw_valid, w_valid, w_last, b_ready;
     wire [31:0] ar_addr, aw_addr;
     wire [2:0]  ar_id;
+    wire [7:0]  ar_len;
+    reg         cpu_ar = 0, cpu_aw = 0, cpu_b = 0;
+    reg  [31:0] cpu_a = 0;
     wire [63:0] w_data;
     wire [7:0]  w_strb;
     reg         ar_ready = 0, r_valid = 0, aw_ready = 0, w_ready = 0, b_valid = 0;
     reg  [63:0] r_data;
     reg  [2:0]  r_id;
 
-    walker_litedram dut (
+    walker_litedram #(.RW(10)) dut (
         .clk(clk), .rst(rst),
         .wb_adr(wb_adr), .wb_dat_w(wb_dat_w), .wb_dat_r(wb_dat_r), .wb_sel(4'hf),
         .wb_cyc(wb_cyc), .wb_stb(wb_stb), .wb_we(wb_we), .wb_ack(wb_ack),
         .cmd_valid(cmd_valid), .cmd_ready(cmd_ready), .cmd_addr(cmd_addr),
         .rdata_valid(rdata_valid), .rdata_ready(rdata_ready), .rdata_data(rdata_data),
         .cpu_rd_issue(cpu_rd_issue), .cpu_rd_done(cpu_rd_done), .leds(leds),
-        .ar_valid(ar_valid), .ar_ready(ar_ready), .ar_addr(ar_addr), .ar_id(ar_id),
+        .ar_valid(ar_valid), .ar_ready(ar_ready), .ar_addr(ar_addr), .ar_id(ar_id), .ar_len(ar_len),
+        .cpu_ar(cpu_ar), .cpu_ar_addr(cpu_a), .cpu_ar_line(1'b1),
+        .cpu_aw(cpu_aw), .cpu_aw_addr(cpu_a), .cpu_b(cpu_b),
         .r_valid(r_valid), .r_ready(r_ready), .r_data(r_data), .r_id(r_id),
         .aw_valid(aw_valid), .aw_ready(aw_ready), .aw_addr(aw_addr),
         .w_valid(w_valid), .w_ready(w_ready), .w_data(w_data), .w_strb(w_strb), .w_last(w_last),
@@ -65,7 +72,15 @@ module tb_walker_litedram;
         w_ready <= (rnd(0) & 3) != 0;
         r_valid <= 1'b0;
         b_valid <= 1'b0;
-        if (ar_valid && ar_ready) begin
+        if (ar_valid && ar_ready && ar_id[2:1] == 1) begin
+            if (ar_len != 0 || ar_addr[5:0] != 0 || ar_addr < CB || ar_addr >= CB + 16384 || cl_on[ar_id[0]]) begin
+                $display("FAIL clean read %h len %0d id %0d", ar_addr, ar_len, ar_id); $finish; end
+            cl_on[ar_id[0]] = 1;
+            cl_t[ar_id[0]] = now + 5 + (rnd(0) & 31);
+            cl_sum = cl_sum + (ar_addr - CB) / 64 + 1;
+            cl_n = cl_n + 1;
+        end else if (ar_valid && ar_ready) begin
+            if (ar_len != 7) begin $display("FAIL batch read of %0d beats", ar_len + 1); $finish; end
             if (ar_id > 1 || ar_addr[5:0] != 0 || ar_addr < CB || ar_addr >= CB + 16384) begin
                 $display("FAIL read address %h id %0d", ar_addr, ar_id); $finish; end
             if (rq_n[ar_id] == 4) begin $display("FAIL more than 4 reads of one id"); $finish; end
@@ -87,6 +102,14 @@ module tb_walker_litedram;
                 rq_t[s] = now + (rnd(0) & 31);
             end
         end
+        else for (j = 0; j < 2; j = j + 1)
+            if (cl_on[j] && cl_t[j] <= now) begin
+                r_valid <= 1'b1;
+                r_id <= 2 + j;
+                r_data <= 64'hbad1bad1bad1bad1;
+                cl_on[j] = 0;
+                j = 2;
+            end
         if (aw_valid && aw_ready) begin
             if (aw_addr[5:0] != 0 || aw_addr < CB || aw_addr >= CB + 16384) begin
                 $display("FAIL write address %h", aw_addr); $finish; end
@@ -109,6 +132,26 @@ module tb_walker_litedram;
             b_valid <= 1'b1;
         end
     end
+    reg [1:0]  cl_on = 0;                       // walk_clean: one read for each id
+    integer    cl_t [0:1], cl_n = 0, cl_sum = 0;
+    // clean lines a..b-1; want: how many must be read, sum of their numbers + 1
+    task clean(input integer a, input integer b, input integer want, input integer sm, input integer with_batch); begin
+        cl_n = 0; cl_sum = 0;
+        wb_write(8'ha0, CB + a * 64);
+        wb_write(8'ha4, b - a);
+        if (with_batch) batch(300, 7);
+        rd = 1;
+        while (rd != 0) wb_read(8'ha8);
+        wb_read(8'hac);
+        if (rd != want || cl_n != want || cl_sum != sm) begin
+            $display("FAIL clean %0d..%0d: %0d lines counted, %0d read, sum %0d, want %0d, %0d", a, b, rd, cl_n, cl_sum, want, sm);
+            bad = bad + 1; end
+    end endtask
+    task cpu(input integer line, input rd_, input wr_); begin     // one access of the CPU
+        @(posedge clk); cpu_a <= CB + line * 64; cpu_ar <= rd_; cpu_aw <= wr_;
+        @(posedge clk); cpu_ar <= 0; cpu_aw <= 0; cpu_b <= wr_;
+        @(posedge clk); cpu_b <= 0;
+    end endtask
     reg [63:0] wq_d [0:63];
     reg [7:0]  wq_s [0:63];
 
@@ -227,7 +270,7 @@ module tb_walker_litedram;
 
     // ------------------------------------------------ table and queries
     reg [31:0] key [0:NK-1], val [0:NK-1], qk [0:NQ-1], qb [0:NQ-1], qv [0:NQ-1];
-    integer k, q, b, issued, got, bad, probes_sw, p;
+    integer k, q, b, issued, got, bad, probes_sw, p, n400, s400;
     reg [31:0] tag, v, cyc, sum;
     initial begin
         for (i = 0; i < 16384; i = i + 1) mem[i] = 0;
@@ -299,6 +342,16 @@ module tb_walker_litedram;
         batch(1000, 3);
         batch(1024, 11);
         batch(400, 0);
+        n400 = cyc; s400 = sum;
+        clean(10, 50, 40, 1220, 0);                 // no region yet: every line
+        clean(0, 256, 256, 32896, 1);
+        wb_write(8'hb0, CB);
+        clean(0, 256, 256, 32896, 1);               // the bits start as set
+        clean(0, 256, 0, 0, 0);
+        cpu(3, 1, 0); cpu(200, 1, 0); cpu(77, 1, 0); cpu(77, 0, 1);
+        clean(0, 256, 2, 4 + 201, 1);
+        if (bad == 0) $display("PASS walk_clean's registers: 6 ranges, 3 of them beside a batch");
+        cyc = n400; sum = s400;
         if (bad == 0)
             $display("PASS walk_batch: 43 batches of 1 to 1024 GETs; 400 GETs in %0d cycles, average in flight %0d.%02d (meter)",
                      cyc, sum / cyc, (sum % cyc) * 100 / cyc);
@@ -306,5 +359,5 @@ module tb_walker_litedram;
             $display("FAIL walker_litedram: %0d errors", bad);
         $finish;
     end
-    initial begin #20000000; $display("FAIL timeout"); $finish; end
+    initial begin #4000000; $display("FAIL timeout"); $finish; end
 endmodule

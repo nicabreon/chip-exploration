@@ -3,14 +3,16 @@
 # Simulates the board's walker (rtl/board/walker_litedram.v with walk_batch.v
 # and rtl/ref/walker.v) in tb/tb_walker_litedram.v: GETs through the registers
 # and batches of 1 to 1024 GETs, against a model of 8 DRAM banks and one of
-# the AXI memory. Then plants one fault at a time in the RTL and requires that
-# the testbench notices each. All runs at once, a few seconds.
+# the AXI memory; and walk_clean.v alone in tb/tb_walk_clean.v against a random
+# cache, hub and DRAM (8 seeds, half of them with short ranges). Then plants one fault at a time in the RTL and
+# requires that the testbench notices each. All runs at once, about 30 s.
 import os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-W, B = "rtl/board/walker_litedram.v", "rtl/board/walk_batch.v"
-FAULTS = [   # name, file, text, its replacement
+W, B, C = "rtl/board/walker_litedram.v", "rtl/board/walk_batch.v", "rtl/board/walk_clean.v"
+SEEDS = 8
+FAULTS = [   # name, file, text, its replacement; those in C run in tb_walk_clean
     ("bridge: command lost under stall", W, "wire            pop = q_h != q_t && (!v || cmd_ready[g]);", "wire            pop = q_h != q_t;"),
     ("bridge: wrong slot in the line", W, "<< (bt[1:0] * 128)", "<< (0 * 128)"),
     ("bridge: address without bank", W, "g[BB-1:0], c[BANK_LSB-1:0]", "3'd0, c[BANK_LSB-1:0]"),
@@ -18,13 +20,24 @@ FAULTS = [   # name, file, text, its replacement
     ("batch: slot ignores earlier GETs", B, "tag[4:0] - seq0[4:0]", "tag[4:0]"),
     ("batch: done before the answer", B, "{bdone[27:0], 4'd0} : n", "{wl[27:0], 4'd0} : n"),
     ("batch: third line too early", B, "kl - issued[31:4] < 2", "kl - issued[31:4] < 3"),
+    ("clean: reads of 8 beats", W, "c_v ? 8'd0 : 8'd7", "8'd7"),
+    ("clean: write-backs not connected", W, ".m_aw(cpu_aw)", ".m_aw(1'b0)"),
+    ("clean: batch request lost", W, "ar_slot && !c_v", "ar_slot"),
+    ("clean: done before the last write", C, "if (owed == 0) begin", "if (1) begin"),
+    ("clean: lines outside not read", C, "bit_b || !s1_in", "bit_b"),
+    ("clean: short reads counted", C, "m_ar && m_ar_line;", "m_ar;"),
+    ("clean: write-back not seen", C, "aw_q && inside(aw_l) && !init", "1'b0"),
+    ("clean: bits start as clear", C, "assign b_d = init;", "assign b_d = 1'b0;"),
+    ("clean: done at the request", C, "- (s1_go && !hit) - back;", "- (s1_go && !hit) - send;"),
+    ("clean: outside clears inside", C, "inside = on && line[25:RW] == region;", "inside = on;"),
 ]
 OUT = "target/tb"
 os.makedirs(OUT, exist_ok=True)
 
 
-def run(i, fault):
-    files = {W: W, B: B}
+def run(i, fault, seed=None):
+    """One simulation; seed: of tb_walk_clean, None for tb_walker_litedram."""
+    files = {W: W, B: B, C: C}
     if fault:
         _, path, old, new = fault
         text = open(path).read()
@@ -34,18 +47,26 @@ def run(i, fault):
         with open(files[path], "w") as f:
             f.write(text.replace(old, new))
     vvp = "%s/walker%d.vvp" % (OUT, i)
-    subprocess.run(["iverilog", "-g2005", "-Wno-timescale", "-s", "tb_walker_litedram", "-o", vvp, "tb/tb_walker_litedram.v",
-                    files[W], files[B], "rtl/ref/walker.v"], check=True)
-    out = subprocess.run(["vvp", "-n", vvp], capture_output=True, text=True, timeout=300).stdout.splitlines()
+    if seed is None:
+        top, src, args, want = "tb_walker_litedram", [files[W], files[B], files[C], "rtl/ref/walker.v"], [], 3
+    else:
+        top, src, args, want = "tb_walk_clean", [files[C]], ["+seed=%d" % seed, "+rounds=%d" % (300 if seed % 2 else 150), "+stop"] + ["+short"] * (seed % 2), 1
+    subprocess.run(["iverilog", "-g2005", "-Wno-timescale", "-s", top, "-o", vvp, "tb/%s.v" % top] + src, check=True)
+    try:
+        out = subprocess.run(["vvp", "-n", vvp] + args, capture_output=True, text=True, timeout=300).stdout.splitlines()
+    except subprocess.TimeoutExpired:
+        return "NO VERDICT: time out"
     fails = [x for x in out if x.startswith("FAIL")]
     passes = [x for x in out if x.startswith("PASS")]
-    return fails[0] if fails else "\n  ".join(passes) if len(passes) == 2 else "NO VERDICT"
+    return fails[0] if fails else "\n  ".join(passes) if len(passes) == want else "NO VERDICT"
 
 
-with ThreadPoolExecutor(os.cpu_count()) as ex:
-    good, *found = ex.map(run, range(len(FAULTS) + 1), [None] + FAULTS)
-ok = good.startswith("PASS")
-print("as written:\n  " + good)
+with ThreadPoolExecutor(max(1, os.cpu_count() - 2)) as ex:
+    good = [ex.submit(run, 0, None)] + [ex.submit(run, 1 + s, None, s) for s in range(SEEDS)]
+    found = [ex.submit(run, 1 + SEEDS + i, f, 2 if f[1] == C else None) for i, f in enumerate(FAULTS)]
+good, found = [x.result() for x in good], [x.result() for x in found]
+ok = all(x.startswith("PASS") for x in good)
+print("as written:\n  " + "\n  ".join(good))
 for fault, result in zip(FAULTS, found):
     caught = result.startswith("FAIL")
     ok &= caught

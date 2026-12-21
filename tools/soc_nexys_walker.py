@@ -72,8 +72,12 @@ def add_walker(soc):
     bus = wishbone.Interface(data_width=32, adr_width=30, addressing="word")
     soc.bus.add_slave("walker", bus, region=SoCRegion(origin=WALKER_BASE, size=0x1000, cached=False))
     dma = share_dma_port(soc.cpu)
-    for ch in (dma.ar, dma.aw):            # bursts of 8 beats of 8 bytes
-        soc.comb += [ch.len.eq(7), ch.size.eq(3), ch.burst.eq(axi.BURST_INCR)]
+    for ch in (dma.ar, dma.aw):            # beats of 8 bytes; writes 8 beats
+        soc.comb += [ch.size.eq(3), ch.burst.eq(axi.BURST_INCR)]
+    soc.comb += dma.aw.len.eq(7)
+    # walk_clean watches what the CPU's caches and the DMA port ask of memory
+    mem = soc.cpu.mem_axi
+    beats = 64 // (mem.data_width // 8)
     soc.comb += dma.aw.id.eq(2)
     leds = Signal(8)
     soc.comb += soc.platform.request_all("user_led").eq(leds)
@@ -100,10 +104,17 @@ def add_walker(soc):
         i_cpu_rd_issue = cpu.cmd.valid & cpu.cmd.ready & ~cpu.cmd.we,
         i_cpu_rd_done  = cpu.rdata.valid & cpu.rdata.ready,
         o_leds        = leds,
+        i_cpu_ar      = mem.ar.valid & mem.ar.ready,
+        i_cpu_ar_addr = mem.ar.addr,
+        i_cpu_ar_line = (mem.ar.len == beats - 1) & (mem.ar.size == log2_int(mem.data_width // 8)),
+        i_cpu_aw      = mem.aw.valid & mem.aw.ready,
+        i_cpu_aw_addr = mem.aw.addr,
+        i_cpu_b       = mem.b.valid & mem.b.ready,
         o_ar_valid    = dma.ar.valid,
         i_ar_ready    = dma.ar.ready,
         o_ar_addr     = dma.ar.addr,
         o_ar_id       = dma.ar.id,
+        o_ar_len      = dma.ar.len,
         i_r_valid     = dma.r.valid,
         o_r_ready     = dma.r.ready,
         i_r_data      = dma.r.data,
@@ -121,6 +132,7 @@ def add_walker(soc):
     )
     soc.platform.add_source(os.path.abspath(os.path.join(RTL, "ref", "walker.v")))
     soc.platform.add_source(os.path.abspath(os.path.join(RTL, "board", "walk_batch.v")))
+    soc.platform.add_source(os.path.abspath(os.path.join(RTL, "board", "walk_clean.v")))
     soc.platform.add_source(os.path.abspath(os.path.join(RTL, "board", "walker_litedram.v")))
 
 

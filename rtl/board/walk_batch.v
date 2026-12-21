@@ -63,8 +63,12 @@ module walk_batch (
     wire       begin_ = cfg_we && cfg_reg == 2'd3 && cfg_wdata != 0 && !busy;
 
     // ------------------------------------------------ query lines
-    reg [63:0] kbuf [0:15];             // two lines of 8 beats
-    reg [63:0] bbuf [0:15];
+    // two lines of 8 beats. Not in block RAM: a word may be used in the cycle
+    // after it was written, and a block RAM (which reads at the clock edge
+    // itself) then gives the old word. Vivado chose one, warned (Synth 8-6430),
+    // and about one GET in 1.4 million got the key of 32 GETs before.
+    (* ram_style = "distributed" *) reg [63:0] kbuf [0:15];
+    (* ram_style = "distributed" *) reg [63:0] bbuf [0:15];
     reg [28:0] kl, bl;                  // lines asked for
     reg [31:0] kbeats, bbeats;          // beats received
     reg [31:0] issued;                  // GETs given to the walker
@@ -100,8 +104,8 @@ module walk_batch (
     wire took = busy && rs == 2'd3 && !mm_wait;     // a value is here
 
     // ------------------------------------------------ value lines
-    reg [31:0] vlo [0:15];              // values of even and odd queries
-    reg [31:0] vhi [0:15];
+    (* ram_style = "distributed" *) reg [31:0] vlo [0:15];     // values of even queries
+    (* ram_style = "distributed" *) reg [31:0] vhi [0:15];     // and odd ones
     reg [31:0] vok;
     wire [4:0] slot = tag[4:0] - seq0[4:0];
     always @(posedge clk) begin

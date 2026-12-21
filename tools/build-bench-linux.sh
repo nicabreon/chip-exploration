@@ -31,7 +31,7 @@ for p in $PROGS; do
     *-amac) src=${base%-amac}; extra="-DPREFETCH -DAMAC" ;;
     *-batch) src=${base%-batch}; extra="-DWALK -DBATCH -DHUGEPAGES" ;;
     *-walk) src=${base%-walk}; extra="-DWALK -DHUGEPAGES" ;;
-    pmudiag | mlp | walkdiag | batchdiag | jitter) $CC $CFLAGS -o "$OUT/$p" "bench/$p.c"; echo "$p: diagnostic"; continue ;;
+    pmudiag | mlp | walkdiag | batchdiag | jitter | cleandiag | walkstress) $CC $CFLAGS -o "$OUT/$p" "bench/$p.c"; echo "$p: diagnostic"; continue ;;
     esac
     [ "$base" = "$p" ] || extra="$extra -DHUGEPAGES"
     $CC $CFLAGS $extra -o "$OUT/$p" "bench/$src.c"

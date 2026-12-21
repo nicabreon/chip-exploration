@@ -17,6 +17,11 @@
 //     0x80 W  key array    0x84 W  bucket number array    0x88 W  value array
 //     0x8c W  number of GETs: starts the batch
 //     0x90 R  values in memory so far, in order           0x94 R  1 while busy
+//   0xa0 and up hand a table over: write back what the CPU's cache still holds
+//   of it (walk_clean.v, which watches the CPU's memory port):
+//     0xa0 W  first address    0xa4 W  number of 64-byte lines: starts
+//     0xa8 R  lines still to do                0xac R  lines it had to read
+//     0xb0 W  2 MiB region to watch: set it before building the table
 //   While a batch runs, the walker's registers 0x00..0x3c read 0 and ignore
 //   writes.
 // DRAM side: 8 read-only LiteDRAM native ports of 128 bits (16 bytes a beat),
@@ -32,7 +37,8 @@
 module walker_litedram #(
     parameter [31:0] BASE = 32'h80000000,
     parameter AW = 25,                     // native port address bits (16-byte units)
-    parameter BANK_LSB = 7                 // lowest of the 3 bank bits in it
+    parameter BANK_LSB = 7,                // lowest of the 3 bank bits in it
+    parameter RW = 15                      // log2(lines walk_clean watches): 2 MiB
 ) (
     input  wire          clk,
     input  wire          rst,
@@ -56,11 +62,20 @@ module walker_litedram #(
     input  wire          cpu_rd_issue,
     input  wire          cpu_rd_done,
     output reg  [7:0]    leds,
-    // AXI4 master of the batches: 64 bits, bursts of 8 beats
-    output wire          ar_valid,
+    // the CPU's memory port, watched: address handshakes and write answers
+    input  wire          cpu_ar,
+    input  wire [31:0]   cpu_ar_addr,
+    input  wire          cpu_ar_line,      // a whole 64-byte line
+    input  wire          cpu_aw,
+    input  wire [31:0]   cpu_aw_addr,
+    input  wire          cpu_b,
+    // AXI4 master, 64 bits: bursts of 8 beats for the batches (ids 0..1; all
+    // writes), single beats for walk_clean (ids 2..3)
+    output reg           ar_valid,
     input  wire          ar_ready,
-    output wire [31:0]   ar_addr,
-    output wire [2:0]    ar_id,
+    output reg  [31:0]   ar_addr,
+    output reg  [2:0]    ar_id,
+    output reg  [7:0]    ar_len,
     input  wire          r_valid,
     output wire          r_ready,
     input  wire [63:0]   r_data,
@@ -136,6 +151,9 @@ module walker_litedram #(
     end
 
     // ------------------------------------------------ batches
+    wire         q_v, q_ready, c_v, c_ready;
+    wire [31:0]  q_a, c_a, cl_todo, cl_reads;
+    wire [2:0]   q_id, c_id;
     walk_batch u_batch (
         .clk(clk), .rst(rst),
         .cfg_we(start && wb_we && off[7:4] == 4'h8), .cfg_reg(off[3:2]), .cfg_wdata(wb_dat_w),
@@ -143,12 +161,36 @@ module walker_litedram #(
         .mm_en(e_en), .mm_we(e_we), .mm_addr(e_addr), .mm_wdata(e_wdata),
         .mm_rdata(mm_rdata), .mm_wait(mm_wait),
         .go(m_en && m_we && m_addr == 8'h14),
-        .ar_valid(ar_valid), .ar_ready(ar_ready), .ar_addr(ar_addr), .ar_id(ar_id),
+        .ar_valid(q_v), .ar_ready(q_ready), .ar_addr(q_a), .ar_id(q_id),
         .r_valid(r_valid), .r_ready(r_ready), .r_data(r_data), .r_id(r_id),
         .aw_valid(aw_valid), .aw_ready(aw_ready), .aw_addr(aw_addr),
         .w_valid(w_valid), .w_ready(w_ready), .w_data(w_data), .w_strb(w_strb), .w_last(w_last),
         .b_valid(b_valid), .b_ready(b_ready)
     );
+
+    // ------------------------------------------------ handing a table over
+    walk_clean #(.RW(RW)) u_clean (
+        .clk(clk), .rst(rst),
+        .cfg_we(start && wb_we && (off[7:4] == 4'ha || off[7:4] == 4'hb)), .cfg_reg(off[4:2]), .cfg_wdata(wb_dat_w),
+        .todo(cl_todo), .reads(cl_reads),
+        .m_ar(cpu_ar), .m_ar_addr(cpu_ar_addr), .m_ar_line(cpu_ar_line),
+        .m_aw(cpu_aw), .m_aw_addr(cpu_aw_addr), .m_b(cpu_b),
+        .ar_valid(c_v), .ar_ready(c_ready), .ar_addr(c_a), .ar_id(c_id),
+        .r_valid(r_valid), .r_id(r_id)
+    );
+    // both share the read address channel, through a register
+    wire         ar_slot = !ar_valid || ar_ready;
+    assign c_ready = ar_slot;
+    assign q_ready = ar_slot && !c_v;
+    always @(posedge clk) begin
+        if (rst) ar_valid <= 1'b0;
+        else if (ar_slot) ar_valid <= c_v || q_v;
+        if (ar_slot) begin
+            ar_addr <= c_v ? c_a : q_a;
+            ar_id <= c_v ? c_id : q_id;
+            ar_len <= c_v ? 8'd0 : 8'd7;
+        end
+    end
 
     // ------------------------------------------------ DRAM bridge
     // one queue for each bank, on a port of its own. At most 8 walker requests
@@ -244,6 +286,8 @@ module walker_litedram #(
         8'h54: meter_r = sum[63:32];
         8'h90: meter_r = bat_done;
         8'h94: meter_r = {31'd0, bat_busy};
+        8'ha8: meter_r = cl_todo;
+        8'hac: meter_r = cl_reads;
         default: meter_r = 32'd0;
         endcase
     end

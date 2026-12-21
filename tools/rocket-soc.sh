@@ -8,13 +8,13 @@
 # 800 s in all); 4. only if timing is met: copy the bitstream and the board
 # tools to the staging folder %TEMP%/litex-rocket.
 # Env: LITEX (default ~/litex: a LiteX installation with venv/ and the changes
-# in fpga/rocket/), NAME (default ports: output in $LITEX/rocket-NAME, staged
+# in fpga/rocket/), NAME (default clean: output in $LITEX/rocket-NAME, staged
 # as board-NAME.bit), VIVADO, GEN_ONLY=1 (stop after step 2).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=$PWD
 LITEX=${LITEX:-$HOME/litex}
-NAME=${NAME:-ports}
+NAME=${NAME:-clean}
 VIVADO=${VIVADO:-/mnt/c/AMDDesignTools/2026.2/Vivado/bin/vivado.bat}
 R=$LITEX/rocket-$NAME
 B=$R/build/digilent_nexys_video
@@ -72,7 +72,13 @@ wait $pid || { grep -E '^ERROR' "$WORK/vivado.log" | head; exit 1; }
 cp "$WORK/vivado.log" "$WORK/$TOP.bit" "$WORK"/*timing*.rpt "$WORK"/*utilization*.rpt "$GW/out/"
 grep -A3 'WNS(ns)' "$GW/out/${TOP}_timing.rpt" | sed -n '1p;3p' | cut -c1-110
 grep -E '^\| (Slice LUTs|Slice Registers|Block RAM Tile) ' "$GW/out/${TOP}_utilization_place.rpt" | sort -u | cut -c1-90
-grep -hE '\| +(ExampleRocketSystem|walker_litedram|u_batch|u_walker) ' "$GW/out/${TOP}_utilization_hierarchical_place.rpt" | cut -c1-125
+grep -hE '\| +(ExampleRocketSystem|walker_litedram|u_batch|u_clean|u_walker) ' "$GW/out/${TOP}_utilization_hierarchical_place.rpt" | cut -c1-125
+# a small memory of ours in block RAM may give a word's old value when it is
+# read right after the write (walk_batch.v); walk_clean's bits are made for that
+if grep -E 'Synth 8-6430.*(walk_batch|walker|u_batch|u_walker)' "$GW/out/vivado.log" | grep -v 'bits_reg'; then
+    step "A BUFFER OF THE WALKER IS IN BLOCK RAM: not staged"
+    exit 1
+fi
 grep -q 'All user specified timing constraints are met' "$GW/out/${TOP}_timing.rpt" ||
     { step "TIMING NOT MET: not staged"; exit 1; }
 

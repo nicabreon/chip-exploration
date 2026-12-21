@@ -2,14 +2,14 @@
 # Boots Linux on the Nexys Video from the staging folder that
 # tools/rocket-soc.sh and tools/rocket-linux.sh fill, and runs commands there
 # (docs/papan-rocket.md). Run it in that folder, on Windows:
-#   powershell -File board-boot.ps1 -Bit board-ports.bit -Commands cmds.txt
+#   powershell -File board-boot.ps1 -Bit board-clean.bit -Commands cmds.txt
 # The images go over JTAG (about 40 s). The bitstream goes to the FPGA's
 # configuration memory only; flash and SD card are not touched.
 # Commands: one shell command a line; the script stops at a console line that
 # starts with BENCH-END, or after 180 s. The console is in boot.log.
 # PyPath: a folder with the Python packages litex and pyserial.
 param(
-    [string]$Bit = 'board-ports.bit',
+    [string]$Bit = 'board-clean.bit',
     [string]$Commands = 'cmds.txt',
     [string]$Port = 'COM3',
     [string]$PyPath = (Join-Path $env:TEMP 'litex-boot\py'),
