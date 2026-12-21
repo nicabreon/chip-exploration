@@ -43,6 +43,7 @@ the dataflow graphs) are listed in the report.
 | 4 | Cell mesh on an FPGA (Nexys Video, Artix-7) | 4×4 at 50 MHz and 7×7 at 40 MHz run AI layers on the board without error, cycle-exact with the simulator |
 | 5 | Mini space-sharing kernel | region tags, MAC budgets and scrub for ≈1% energy per MAC; 8×8 scenario passes on the board, 12,975 runs without error |
 | 6 | Cells against references written here | AI: vector cell ties a systolic array at batch 16, loses at batch 64 (1.25× energy, 2.9× density). Decision-heavy code: dataflow cells use 2.8–3.7× the energy and ±15× the logic area of an in-order RV32I core. No out-of-order core measured |
+| 7 | Memory that knows its data: a walker beside the DRAM controller follows hash chains for the core | in simulation 2.9× faster than the best software (AMAC) on an RV32I core; on the board, beside a 64-bit Rocket core under Linux, 5.8× faster than the best software, without the cost of pushing the table out of the cache (about 2.4 batches of 2,048 lookups to break even). Energy not measured yet, no out-of-order core compared |
 
 The stage notes in `docs/` (other than the report) are in Indonesian; the
 code, comments, commit messages and these English files are enough to check
@@ -52,12 +53,12 @@ the numbers.
 
 | Folder | Contents |
 | --- | --- |
-| `rtl/` | Verilog-2005: `rtl/cell` the cells and mesh, `rtl/ref` the reference designs (systolic array, RV32I core, bare ALU), `rtl/board` the FPGA design |
+| `rtl/` | Verilog-2005: `rtl/cell` the cells and mesh, `rtl/ref` the reference designs (systolic array, RV32I core, bare ALU) and the walker, `rtl/board` the FPGA designs |
 | `tb/` | Icarus Verilog testbenches |
-| `bench/` | the three RV32I test programs (sort, hash table, CSV parser) |
+| `bench/` | the test programs: sort, hash table and CSV parser for RV32I; the DRAM programs for RV32I and for Linux on the board |
 | `sim/` | cell simulator (Rust, no external crates) |
 | `tools/` | measurement and test scripts, the Liberty energy counter, the dataflow model |
-| `fpga/` | Nexys Video pin constraints |
+| `fpga/` | Nexys Video pin constraints; `fpga/rocket` what LiteX, rocket-chip and Buildroot need for the Rocket SoC |
 | `docs/` | the report and the stage notes |
 | `results/` | outputs of the measurement scripts on the author's machine |
 

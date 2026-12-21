@@ -56,6 +56,7 @@ means anything.
 | `tools/test-cell.sh` | the RTL mesh (2×2 to 8×8) gives the simulator's outputs, link crossings and MAC counts |
 | `tools/build-bench.sh` | builds `target/bench/{sort,hash,parse}` for RV32I and the host; expected checksums `2ea0deea`, `d909ba74`, `33bbb7d0` |
 | `tools/test-rv32.sh` | the RV32I core gives those checksums; cycles/instructions: sort 85093/66355, hash 54843/44630, parse 208708/165960 |
+| `tools/test-walker-board.py` | the board's walker (registers, batches, DRAM bridge) gives every value, and the testbench notices each of 7 planted faults |
 
 ## Claims and the commands behind them
 
@@ -74,6 +75,7 @@ energy. "Gated" means Yosys `clockgate` inserted ASAP7 ICG cells.
 | Dataflow graphs: firings, STEERs, tokens; cells 2.8–3.7× the core's energy | `python3 tools/compare-b.py` (needs the two lines above and `tools/build-bench.sh`) | table with 1 and 2 hops a token | `results/compare-b.txt` |
 | Energy by part: register-file read muxes 36% of an RV32I instruction (sort); choosing the task entry and operands 42% of a dataflow firing | `tools/measure-breakdown.sh` (about 10 minutes; netlists as above but with register names kept) | RV32I 1492.6 fJ per cycle, of which register-file read 645.8; dataflow cell 2158.3 fJ per cycle, of which task entry 502.6 and operands 400.8 | `results/breakdown-rv32-sort.txt`, `results/breakdown-dfpe.txt` |
 | Conventional systems with DRAM (timing only, no energy yet): S0 waits 89% / 48% / 79% of the time in chase / embed / hashget; prefetch hints (S0+) make embed 1.73× and hashget 1.31× faster (AMAC: hashget 1.63× at 3× the instructions, embed 1.55×), chase not at all; chase laid out again in software walks 5.3× faster (4.8% waiting) but the relayout costs 122.5 cycles a node, break-even at about 1.35 walks. S1, the walker beside the DRAM controller: hashget 55.4 cycles a GET with 8 contexts (2.9× faster than AMAC, 31 instructions a GET instead of 125) and 43.2 with 16 (`WCTX=16`), but 4.26 DRAM line reads a GET instead of 2.2–2.4 | `tools/test-dram.sh` (about 6 minutes; the programs run in parallel) | region lines: cycles, holds, DRAM reads per program | `results/dram-s0.txt` |
+| On the board (Rocket RV64GC at 50 MHz, DDR3, Linux): 2,048 hash-table GETs take 1.53 ms with the walker in batch mode (mean of 20 runs, 1.05–3.46), 8.82 ms with the best software (prefetch, huge page; mean of 10 runs): 5.8×. Not included: pushing the table out of the CPU's cache, 17.7 ms each time it changes, so the walker pays from 2.4 batches on. `walker_litedram` takes 3,605 of 42,925 LUTs | needs the Nexys Video and Vivado: `tools/rocket-soc.sh`, `tools/rocket-linux.sh`, `tools/board-boot.ps1`, `tools/board-send.py` (`docs/papan-rocket.md`) | checksum `e4a2bc35` in every run; ns per program | `results/board-rocket.txt` |
 | SRAM 230 fJ per 32-bit read, 540 fJ per 128-bit read | `tools/measure-sram.sh` (needs CACTI) | 22 nm CACTI scaled to 7 nm, see `docs/energi-sram.md` | `results/sram.txt` |
 
 The energy ledger in the report splits the sort program's numbers as
@@ -93,4 +95,5 @@ program order through one port) are in its header comment.
 - The CPU and GPU figures from other authors (Dally, Keckler, Hameed et al.,
   Pedram et al.): follow the links in the report.
 - The FPGA results of stages 4 and 5 need the Nexys Video board and Vivado
-  (`tools/fpga-board.sh`, `tools/test-board.sh`, `tools/test-kernel.sh`).
+  (`tools/fpga-board.sh`, `tools/test-board.sh`, `tools/test-kernel.sh`), and
+  so do those of the walker beside Rocket (`docs/papan-rocket.md`).

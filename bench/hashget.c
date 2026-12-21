@@ -22,6 +22,10 @@
 // writes key and bucket number and reads the value back, keeping up to WIN
 // GETs outstanding; the walker walks up to 8 chains at once and counts the
 // nodes it compares. The host build does the plain loop: same result.
+// With -DWALK -DBATCH (the board's walker only, rtl/board/walk_batch.v) the
+// core gives one command for all Q GETs; the walker reads the two query
+// arrays and writes the values itself, and the core adds them up as they
+// arrive.
 #define B 8192u
 #define K 16384u
 #define Q 2048u
@@ -58,7 +62,11 @@ static uint32_t hb(uint32_t x) {
 }
 static uint32_t keyof(uint32_t k) { return ha(k + 0x9e3779b9u); }
 
+#ifdef W_ARRAYS
+W_ARRAYS                           // qkey, qb and qval where the walker can reach them
+#else
 static uint32_t qkey[Q], qb[Q];
+#endif
 
 int main(void) {
     for (uint32_t k = 0; k < K; k++) {
@@ -77,21 +85,30 @@ int main(void) {
     uint32_t acc = 0, probes = 0;
 #if defined(WALK) && !defined(HOST)
     CACHE_CLEAN();                     // the table was built through the cache
-    W_BUCKETS = (uint32_t)&BUCKET(0);
-    W_NODES = (uint32_t)&KEY(0);
+    W_BUCKETS = W_ADDR(&BUCKET(0));
+    W_NODES = W_ADDR(&KEY(0));
     W_SHAPE = 5u | (0u << 8) | (1u << 12) | (2u << 16);   // 32-byte nodes: key, value, next
+#ifdef BATCH
+    W_BATCH(qkey, qb, qval, Q);
+    for (uint32_t q = 0, ready = 0; q < Q; q++) {
+        while (q >= ready) ready = W_BATCH_DONE();
+        acc += rotl(qval[q], q & 31);
+    }
+#else
     uint32_t issued = 0, got = 0;
     while (got < Q) {
         while (issued < Q && issued - got < WIN) {
-            W_KEY = qkey[issued];
-            W_GO = qb[issued];
+            W_PUT(qkey[issued], qb[issued]);
             issued++;
         }
-        uint32_t tag = W_RTAG;
-        acc += rotl(W_RVAL, tag & 31);
+        uint32_t tag, val;
+        W_TAKE(tag, val);
+        acc += rotl(val, tag & 31);
         got++;
     }
+#endif
     probes = W_PROBES;
+    WALK_METER();
 #elif defined(AMAC)
     // slot state: 0 idle, 1 bucket asked for, 2 node asked for
     uint32_t st[G], sk[G], sp[G], sq[G];

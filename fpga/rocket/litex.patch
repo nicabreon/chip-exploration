@@ -1,0 +1,37 @@
+diff --git a/litex/soc/cores/cpu/rocket/core.py b/litex/soc/cores/cpu/rocket/core.py
+index b1e322b83..b85240206 100644
+--- a/litex/soc/cores/cpu/rocket/core.py
++++ b/litex/soc/cores/cpu/rocket/core.py
+@@ -52,7 +52,9 @@ class Rocket(CPU):
+     family               = "riscv"
+     name                 = "rocket"
+     human_name           = "RocketRV64[imac]"
+-    variants             = ["small", "medium", "linux", "full"]
++    # linuxnb (local, lautan-sel): linux with a non-blocking L1 data cache (8 MSHRs),
++    # generated in ~/litex/rocket-gen and copied into pythondata's generated-src.
++    variants             = ["small", "medium", "linux", "linuxnb", "full"]
+     data_width           = 64
+     endianness           = "little"
+     gcc_triple           = CPU_GCC_TRIPLE_RISCV64
+@@ -88,7 +90,7 @@ class Rocket(CPU):
+     # Arch.
+     @staticmethod
+     def get_arch(variant):
+-        if variant in ["linux", "full"]:
++        if variant in ["linux", "linuxnb", "full"]:
+             return "rv64i2p0_mafdc"
+         else:
+             return "rv64i2p0_mac"
+diff --git a/litex/soc/software/libbase/uart.c b/litex/soc/software/libbase/uart.c
+index 56465c95e..38932e097 100644
+--- a/litex/soc/software/libbase/uart.c
++++ b/litex/soc/software/libbase/uart.c
+@@ -10,7 +10,7 @@
+  * with logical AND.
+  */
+ 
+-//#define UART_POLLING
++#define UART_POLLING
+ 
+ #ifndef UART_POLLING
+ 

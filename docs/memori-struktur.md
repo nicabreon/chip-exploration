@@ -11,17 +11,16 @@ sel: pengembangan sel dihentikan setelah tahap 6.
 
 ## Hipotesis dan cara gagalnya
 
-Dengan inti, clock, DRAM, dan total SRAM yang sama, sistem dengan **penjelajah
-memori** menyelesaikan beban kerja memory-bound lebih cepat (siklus per lookup)
+Dengan inti, clock, DRAM, dan total SRAM yang sama, sistem dengan **walker** menyelesaikan beban kerja memory-bound lebih cepat (siklus per lookup)
 dan lebih hemat (pJ per lookup, termasuk DRAM) daripada sistem biasa yang sudah
-dioptimalkan sebaik mungkin. Penjelajah memori adalah mesin di dekat DRAM yang
+dioptimalkan sebaik mungkin. Walker adalah mesin di dekat DRAM yang
 diberi deskripsi struktur data, lalu mengambil datanya sendiri secara berurutan
 dan berlapis.
 
 Hipotesis ini **gagal** kalau:
 - sistem biasa yang dibantu cache non-blocking dan prefetch perangkat lunak
   mendekati hasilnya; atau
-- luas chip untuk penjelajah ternyata lebih berguna dipakai sebagai cache
+- luas chip untuk walker ternyata lebih berguna dipakai sebagai cache
   tambahan.
 
 ## Tiga sistem
@@ -30,14 +29,14 @@ Hipotesis ini **gagal** kalau:
 | --- | --- | --- |
 | S0 | inti RV32I + cache D 16 KiB (blocking) + DRAM | gambaran CPU sederhana biasa |
 | S0+ | S0 + cache non-blocking + prefetch perangkat lunak | pembanding kuat; tanpa ini hasilnya tidak jujur |
-| S1 | inti RV32I + penjelajah memori + scratchpad + DRAM | konsep "memori paham struktur" |
+| S1 | inti RV32I + walker + scratchpad + DRAM | konsep "memori paham struktur" |
 
 ## Beban kerja
 
 Datanya jauh lebih besar dari cache. Inputnya (indeks, kunci) dibuat sebelum
 daerah terukur dan disimpan di SRAM chip. Semua dicek dengan checksum host.
 - **chase** (`bench/chase.c`): pointer chasing satu siklus acak, 16.384 simpul
-  × 64 byte = 1 MiB. Kasus kalibrasi dan kasus tersulit bagi penjelajah.
+  × 64 byte = 1 MiB. Kasus kalibrasi dan kasus tersulit bagi walker.
 - **embed** (`bench/embed.c`): tabel 16.384 baris × 16 nilai 32-bit (1 MiB);
   4.096 lookup baris acak, tiap baris dijumlahkan (sum pooling).
 - **hashget** (`bench/hashget.c`): tabel hash ala Redis, 8.192 bucket dan
@@ -168,14 +167,14 @@ dibanding angka langkah 2 (38,1 → 42,1); urutannya tetap sama.
   pekerjaan inti: 82 instruksi untuk menjumlah 16 angka, dengan CPI 1,4. S1
   tidak akan menang di sini hanya dengan menyembunyikan latensi. Ia harus
   memangkas instruksinya. Ini kembali ke separuh lain tesis kita: biaya memilih
-  per instruksi. Penjelajah yang mengalirkan baris ke lajur vektor atau mesin
+  per instruksi. Walker yang mengalirkan baris ke lajur vektor atau mesin
   loop adalah bentuk yang tepat.
 - **hashget:** walau sudah diprefetch, 64% waktu masih menunggu, karena simpul
   kedua dan seterusnya di rantai baru diketahui alamatnya setelah simpul
-  sebelumnya datang. Di sini penjelajah memori punya ruang paling besar:
+  sebelumnya datang. Di sini walker punya ruang paling besar:
   menelusuri banyak rantai sekaligus di dekat DRAM. Batas atasnya kira-kira
   2,8× terhadap S0+ kalau semua penantian hilang.
-- **chase:** tidak ada yang membantu S0+. Penjelajah hanya bisa menang lewat
+- **chase:** tidak ada yang membantu S0+. Walker hanya bisa menang lewat
   latensi per lompatan yang lebih pendek, karena posisinya dekat DRAM.
 
 ### Batasan S0+ yang masih perlu diuji sebelum menyimpulkan
@@ -241,9 +240,9 @@ membayarnya dengan memutuskan lebih banyak, satu instruksi demi satu.
   nilainya, sekitar 10 instruksi. Jadi ruang S1 terhadap AMAC kira-kira
   **5×** waktu, dan energinya juga turun karena 115 instruksi per GET hilang.
   Ini perkiraan; S1 yang akan mengukurnya.
-- **embed:** penjelajah yang hanya mengisi scratchpad tidak cukup, karena inti
+- **embed:** walker yang hanya mengisi scratchpad tidak cukup, karena inti
   masih harus menjalankan 82 instruksi per baris. S1 untuk embed harus
-  memasangkan penjelajah dengan lajur vektor atau penjumlah di jalur
+  memasangkan walker dengan lajur vektor atau penjumlah di jalur
   datanya.
 - **chase:** hanya latensi per lompatan yang bisa dipotong.
 
@@ -323,17 +322,17 @@ Ongkos 122,5 siklus per simpul di atas adalah sasaran perangkat keras:
   titik impasnya bergeser ke bawah 1.
 Seberapa besar keuntungan itu, S1 yang akan mengukurnya.
 
-## Langkah 5: S1 untuk hashget, penjelajah di sisi DRAM (selesai, waktu saja)
+## Langkah 5: S1 untuk hashget, walker di sisi DRAM (selesai, waktu saja)
 
 ### Rancangan (`rtl/ref/walker.v`, dapat disintesis)
 - Letaknya di samping pengendali DRAM. Antrean pengendali (`tb/mem_arb.v`)
-  menggabungkan permintaan cache dan penjelajah, satu per siklus.
+  menggabungkan permintaan cache dan walker, satu per siklus.
 - **Bentuk tabel ditetapkan sekali** lewat register: alamat larik bucket,
   alamat simpul 0, ukuran simpul, dan posisi word key, value, dan next.
   Inilah "putuskan sekali".
 - Per GET, CPU hanya menulis kunci dan nomor bucket, lalu membaca nilainya.
   CPU tidak menjalankan satu instruksi pun dari penelusurannya.
-- Penjelajah menelusuri sampai C rantai sekaligus (C konteks). Setiap baris
+- Walker menelusuri sampai C rantai sekaligus (C konteks). Setiap baris
   yang datang langsung diputuskan: cocok, lanjut ke `next`, atau selesai.
 - Antrean permintaan dan hasil masing-masing 16. Hasil membawa tag urutan GET,
   karena GET bisa selesai tidak berurutan.
@@ -344,7 +343,7 @@ Seberapa besar keuntungan itu, S1 yang akan mengukurnya.
 ### Koherensi: ongkos yang harus ikut dibayar
 Run pertama memberi checksum salah. Tabel dibangun lewat cache write-back, jadi
 sebagian baris terbaru masih kotor di cache dan belum sampai ke DRAM, padahal
-penjelajah membaca DRAM langsung. Perbaikannya: cache mendapat perintah
+walker membaca DRAM langsung. Perbaikannya: cache mendapat perintah
 **clean** (store ke 0x30000) yang menulis semua baris kotor ke DRAM. Program
 memanggilnya sebelum menyerahkan tabel. Ongkosnya (sekitar 2 siklus per baris
 cache, 512 siklus + tulis-balik) ikut dihitung di daerah terukur.
@@ -361,7 +360,7 @@ cache, 512 siklus + tulis-balik) ikut dihitung di daerah terukur.
 | S1, 8 konteks, 30 siklus lebih dekat | 43,3 | 6,02× | 31,0 | 10% | 4,26 |
 | S1, 16 konteks, 30 siklus lebih dekat | 42,3 | 6,16× | 31,0 | 8,0% | 4,26 |
 
-"Lebih dekat" (`T_NEAR`) adalah anggapan bahwa akses penjelajah 30 siklus
+"Lebih dekat" (`T_NEAR`) adalah anggapan bahwa akses walker 30 siklus
 lebih singkat, karena tidak melewati jalur cache. Angka bawaannya 0 (tidak ada
 keuntungan), supaya hasil utama tidak bergantung pada anggapan itu.
 
@@ -370,7 +369,7 @@ keuntungan), supaya hasil utama tidak bergantung pada anggapan itu.
   dengan instruksi 4× lebih sedikit** (31 vs 125). Keputusan "ke mana
   berikutnya" pindah dari instruksi CPU ke perangkat keras yang ditetapkan
   sekali.
-- **Dengan 8 konteks, penjelajah yang jadi hambatan.** Setiap GET butuh 4,26
+- **Dengan 8 konteks, walker yang jadi hambatan.** Setiap GET butuh 4,26
   akses berurutan × sekitar 100 siklus ≈ 430 siklus, dibagi 8 konteks ≈ 54
   siklus per GET, cocok dengan 55,4 yang terukur. Dengan 16 konteks, atau
   dengan latensi lebih pendek, hambatannya pindah ke inti: 31 instruksi ≈ 39
@@ -379,27 +378,51 @@ keuntungan), supaya hasil utama tidak bergantung pada anggapan itu.
 - **Menunggu belum di bawah 5%.** Sisa 8–10% adalah inti yang menunggu hasil.
   Untuk turun lagi, inti harus punya pekerjaan lain (misalnya memproses nilai
   yang sudah ada), atau jumlah konteks harus menutup seluruh latensi.
-- **Penjelajah membaca DRAM hampir 2× lebih banyak** (4,26 vs 2,19–2,40 baris
+- **Walker membaca DRAM hampir 2× lebih banyak** (4,26 vs 2,19–2,40 baris
   per GET). Ia tidak punya cache, jadi bucket dan simpul kunci populer
   (kuncinya condong Zipf) yang di S0 sering hit di cache, kini selalu dibaca
   dari DRAM. Untuk energi ini bisa menentukan, karena satu baca baris DRAM jauh
   lebih mahal dari satu instruksi. Perlu diukur sebelum menyimpulkan S1 lebih
-  hemat. Perbaikan yang mungkin: cache kecil di penjelajah untuk baris populer,
-  atau penjelajah memeriksa cache CPU dulu.
+  hemat. Perbaikan yang mungkin: cache kecil di walker untuk baris populer,
+  atau walker memeriksa cache CPU dulu.
 - **Perkiraan saya sebelumnya terlalu optimis** (±29 siklus per GET, 5× dari
   AMAC). Penyebabnya dua: jumlah baca DRAM per GET ternyata 4,26 bukan 2,29,
   dan ongkos inti 31 instruksi per GET.
 
+## Langkah 6: S1 di papan, dengan Rocket 64-bit dan DDR3 (selesai, waktu saja)
+
+Rinciannya di `docs/papan-rocket.md`. Walker yang sama dipasang di samping
+pengendali DDR3 papan Nexys Video, bersama inti Rocket 64-bit yang menjalankan
+Linux. Untuk hashget dengan tabel dan kunci yang sama:
+
+| Sistem | 2.048 GET | Terhadap S0+ |
+| --- | --- | --- |
+| S0+ (prefetch, huge page): terbaik di papan | 8,82 ms | 1 |
+| S1, perintah satu per satu | 3,94 ms | 2,2× |
+| S1, borongan, satu port DRAM per bank | **1,53 ms** | **5,8×** |
+
+- Arahnya sama dengan simulasi: S1 menang jauh dari perangkat lunak terbaik.
+  Angkanya tidak bisa dibandingkan langsung, karena inti, clock, dan DRAM-nya
+  berbeda, dan mode borongan belum ada di simulasi langkah 5.
+- **Memberi perintah per GET pun sudah terlalu mahal.** Dengan perintah satu
+  per satu, walker lebih banyak menunggu CPU. Satu perintah untuk seluruh
+  larik menghapus itu: "putuskan sekali" berlaku juga untuk cara menyuruh
+  walker.
+- Berbeda dengan simulasi, ongkos mendorong tabel dari cache ke DRAM (17,7 ms,
+  caranya masih kasar) belum termasuk. Dengan ongkos itu, S1 baru untung
+  setelah 2,4 borongan per perubahan tabel.
+
 ## Langkah berikutnya
-1. Energi untuk semua sistem: logika di netlist ASAP7 (termasuk penjelajah),
-   SRAM dari CACTI, DRAM per peristiwa (sumber angkanya dicantumkan). Ini yang
-   menentukan apakah 4,26 baca DRAM per GET tertutup oleh instruksi yang
-   hilang.
-2. Cache kecil untuk penjelajah (baris populer).
-3. S1 untuk chase: penata ulang di sisi memori. Untuk embed: penjelajah +
+1. **Pembanding *out-of-order*.** Inti yang bisa menumpuk miss sendiri adalah
+   lawan terberat walker.
+2. **Energi** untuk semua sistem: logika di netlist ASAP7 (termasuk walker),
+   SRAM dari CACTI, DRAM per peristiwa, dan luas dalam µm²
+   (`tools/measure-dram-energy.sh` sudah ada, belum dijalankan sampai selesai).
+   Ini yang menentukan apakah 4,26 baca DRAM per GET tertutup oleh instruksi
+   yang hilang.
+3. Perintah *clean* yang murah di papan, supaya ongkos menyerahkan tabel wajar.
+4. Cache kecil untuk walker (baris populer).
+5. S1 untuk chase: penata ulang di sisi memori. Untuk embed: walker +
    penjumlah.
-2. Energi: logika di netlist ASAP7, SRAM dari CACTI, DRAM per peristiwa (sumber
-   angkanya dicantumkan). Luas dalam µm².
-3. Uji kepekaan: latensi 50, 100, 150 ns, MSHR dan jumlah slot AMAC, ukuran
+6. Uji kepekaan: latensi 50, 100, 150 ns, MSHR dan jumlah slot AMAC, ukuran
    data, dan kecondongan kunci.
-4. Konfirmasi waktu di papan Nexys Video dengan DDR3, tanpa menyentuh flash.

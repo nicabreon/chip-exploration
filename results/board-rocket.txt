@@ -1,0 +1,187 @@
+# Rocket RV64GC (one core, 16 KiB L1 data cache, 8 MSHRs, no L2) + walker on the
+# Nexys Video, 50 MHz, DDR3, Linux 6.12, 2026-12-21. How: docs/papan-rocket.md.
+# ns = time of the measured region (time CSR, 2 us steps); cycles and instret are
+# perf counters, which also cover the system calls that start and stop them.
+# hashget: 2048 GETs; hashget-walk and -batch leave out the cache push in ns.
+
+## board-ports.bit (8 DRAM ports): boot run, 3 runs of each program
+BENCH chase 1 a0db641a cycles 1519406 instret 362346 ns 28312000 ok
+BENCH chase 2 a0db641a cycles 1508258 instret 361749 ns 28316000 ok
+BENCH chase 3 a0db641a cycles 1538873 instret 375769 ns 29136000 ok
+BENCH hashget 1 e4a2bc35 cycles 685123 instret 192943 ns 11588000 ok
+BENCH hashget 2 e4a2bc35 cycles 643205 instret 192058 ns 10868000 ok
+BENCH hashget 3 e4a2bc35 cycles 647182 instret 185069 ns 11692000 ok
+BENCH hashget-pf 1 e4a2bc35 cycles 723062 instret 236573 ns 14050000 ok
+BENCH hashget-pf 2 e4a2bc35 cycles 686631 instret 229764 ns 11666000 ok
+BENCH hashget-pf 3 e4a2bc35 cycles 644330 instret 220549 ns 11610000 ok
+BENCH hashget-amac 1 e4a2bc35 cycles 884785 instret 382151 ns 15640000 ok
+BENCH hashget-amac 2 e4a2bc35 cycles 841133 instret 381278 ns 14804000 ok
+BENCH hashget-amac 3 e4a2bc35 cycles 880486 instret 382097 ns 15566000 ok
+BENCH hashget-hp 1 e4a2bc35 cycles 511973 instret 175024 ns 9136000 ok
+BENCH hashget-hp 2 e4a2bc35 cycles 513078 instret 191579 ns 9126000 ok
+BENCH hashget-hp 3 e4a2bc35 cycles 550018 instret 182661 ns 9132000 ok
+BENCH hashget-pf-hp 1 e4a2bc35 cycles 520970 instret 223586 ns 8482000 ok
+BENCH hashget-pf-hp 2 e4a2bc35 cycles 490196 instret 223334 ns 8666000 ok
+BENCH hashget-pf-hp 3 e4a2bc35 cycles 545125 instret 234198 ns 8616000 ok
+BENCH hashget-amac-hp 1 e4a2bc35 cycles 600676 instret 372756 ns 10926000 ok
+BENCH hashget-amac-hp 2 e4a2bc35 cycles 600849 instret 372870 ns 10084000 ok
+BENCH hashget-amac-hp 3 e4a2bc35 cycles 601711 instret 372748 ns 10908000 ok
+WALK table 80c00000, cache push 17282000 ns, meter: 185745 cycles, reads in flight x100 137
+BENCH hashget-walk 1 e4a2bc35 cycles 215486 instret 82344 ns 3904000 ok
+WALK table 80c00000, cache push 17902000 ns, meter: 185994 cycles, reads in flight x100 136
+BENCH hashget-walk 2 e4a2bc35 cycles 215994 instret 82376 ns 3906000 ok
+WALK table 80c00000, cache push 17212000 ns, meter: 190663 cycles, reads in flight x100 137
+BENCH hashget-walk 3 e4a2bc35 cycles 222306 instret 91725 ns 4004000 ok
+WALK table 80c00000, cache push 18110000 ns, meter: 82143 cycles, reads in flight x100 393
+BENCH hashget-batch 1 e4a2bc35 cycles 111375 instret 49821 ns 1824000 ok
+WALK table 80c00000, cache push 17320000 ns, meter: 82467 cycles, reads in flight x100 393
+BENCH hashget-batch 2 e4a2bc35 cycles 113061 instret 49848 ns 1838000 ok
+WALK table 80c00000, cache push 17222000 ns, meter: 44698 cycles, reads in flight x100 603
+BENCH hashget-batch 3 e4a2bc35 cycles 72701 instret 42074 ns 1064000 ok
+
+## board-batch.bit (one DRAM port): hashget-batch
+BENCH hashget-batch 1 e4a2bc35 cycles 150263 instret 58964 ns 2604000 ok
+BENCH hashget-batch 2 e4a2bc35 cycles 123475 instret 52358 ns 2066000 ok
+BENCH hashget-batch 3 e4a2bc35 cycles 115055 instret 59715 ns 1934000 ok
+
+## batchdiag: BD layout chain_length cycles_per_read reads_in_flight_x100 ns_per_GET
+# board-batch.bit (one DRAM port)
+BD spread 1 17.60 245 504
+BD spread 8 10.42 234 1871
+BD onebank 1 6.97 552 270
+BD onerow 1 5.43 491 207
+BD spread 1 13.60 238 341
+BD spread 8 10.39 230 1864
+BD onebank 1 7.06 538 270
+BD onerow 1 5.55 486 209
+# board-ports.bit (8 DRAM ports)
+BD spread 1 16.31 315 446
+BD spread 8 3.99 712 708
+BD onebank 1 6.74 702 258
+BD onerow 1 4.41 664 164
+BD spread 1 9.48 413 174
+BD spread 8 3.95 711 706
+BD onebank 1 6.66 706 257
+BD onerow 1 4.35 657 161
+
+## jitter: gaps in a 400 ms loop (kernel tick, HZ=250), then period:length of the first, us
+JIT warm gaps 100 total_us 50790 longest_us 1440 | +4000:534 +4006:502 +3990:500 +4004:480 +3994:462 +4002:478 +3996:472 +4006:474 +4002:466 +3992:472
+JIT cold gaps 100 total_us 63516 longest_us 1680 | +4012:708 +3996:626 +3998:588 +3994:594 +4010:592 +3988:576 +4014:556 +3998:686 +3996:594 +4000:558
+
+## hashget-batch, 20 runs in a row: mean 1.534 ms, median 1.434, min 1.046, max 3.456
+e4a2bc35 cycles 111306 instret 49850 ns 1814000
+e4a2bc35 cycles 72166 instret 42071 ns 1054000
+e4a2bc35 cycles 112738 instret 49816 ns 1844000
+e4a2bc35 cycles 111797 instret 49822 ns 1830000
+e4a2bc35 cycles 151356 instret 58479 ns 3456000
+e4a2bc35 cycles 113337 instret 49822 ns 1856000
+e4a2bc35 cycles 73468 instret 42061 ns 1072000
+e4a2bc35 cycles 109923 instret 49837 ns 1784000
+e4a2bc35 cycles 113234 instret 49835 ns 1844000
+e4a2bc35 cycles 74521 instret 49703 ns 1076000
+e4a2bc35 cycles 107707 instret 49924 ns 1046000
+e4a2bc35 cycles 72307 instret 49909 ns 1076000
+e4a2bc35 cycles 112996 instret 49845 ns 1824000
+e4a2bc35 cycles 119398 instret 51151 ns 1960000
+e4a2bc35 cycles 73595 instret 49918 ns 1084000
+e4a2bc35 cycles 110189 instret 49935 ns 1064000
+e4a2bc35 cycles 110957 instret 49854 ns 1808000
+e4a2bc35 cycles 71778 instret 49923 ns 1062000
+e4a2bc35 cycles 108459 instret 49928 ns 1056000
+e4a2bc35 cycles 73031 instret 49929 ns 1062000
+
+## hashget-pf-hp (best software), 10 runs in a row: mean 8.824 ms, median 8.675, min 8.560, max 9.286
+e4a2bc35 cycles 516457 instret 223464 ns 9250000
+e4a2bc35 cycles 530964 instret 224896 ns 8560000
+e4a2bc35 cycles 491266 instret 223342 ns 8694000
+e4a2bc35 cycles 519528 instret 223472 ns 9254000
+e4a2bc35 cycles 529276 instret 224864 ns 8622000
+e4a2bc35 cycles 519521 instret 223468 ns 9286000
+e4a2bc35 cycles 490846 instret 226543 ns 8656000
+e4a2bc35 cycles 490985 instret 223342 ns 8696000
+e4a2bc35 cycles 488775 instret 223542 ns 8654000
+e4a2bc35 cycles 550342 instret 237448 ns 8564000
+
+## walkdiag: ns per register access
+WD empty 41
+WD read64-walker 460
+WD read64-meter 437
+WD write64 531
+WD write32 483
+WD write64+read64 1022
+
+## mlp (board-walk.bit): MLP region way k ns_per_line, best of 3 (bench/mlp.c)
+MLP 64K dep 1 1328
+MLP 64K x0 1 1346
+MLP 64K x0 2 921
+MLP 64K x0 4 646
+MLP 64K x0 8 584
+MLP 64K reg 1 1545
+MLP 64K reg 2 996
+MLP 64K reg 4 1169
+MLP 64K reg 8 1150
+MLP 2M dep 1 1861
+MLP 2M x0 1 2013
+MLP 2M x0 2 1449
+MLP 2M x0 4 1189
+MLP 2M x0 8 1103
+MLP 2M reg 1 2076
+MLP 2M reg 2 1552
+MLP 2M reg 4 1697
+MLP 2M reg 8 1710
+MLP 2M-hp dep 1 1344
+MLP 2M-hp x0 1 1356
+MLP 2M-hp x0 2 927
+MLP 2M-hp x0 4 653
+MLP 2M-hp x0 8 568
+MLP 2M-hp reg 1 1542
+MLP 2M-hp reg 2 995
+MLP 2M-hp reg 4 1163
+MLP 2M-hp reg 8 1162
+
+## builds: setup slack ns, hold slack ns; slice LUTs, registers, block RAM tiles
+rocket-nb     0.878 0.053; 38992 20585 37.5
+rocket-walk   1.072 0.015; 41026 21760 37.5
+rocket-batch  0.072 0.050; 42154 22402 42.5
+rocket-ports  0.337 0.058; 42925 22809 42.5
+| Instance | Module | Total LUTs | Logic LUTs | LUTRAMs | SRLs | FFs | RAMB36 | RAMB18 | DSP Blocks |
+| ExampleRocketSystem | ExampleRocketSystem | 35357 | 32738 | 2616 | 3 | 16571 | 9 | 8 | 15 |
+| walker_litedram | walker_litedram | 3605 | 3203 | 402 | 0 | 1776 | 2 | 0 | 0 |
+| (walker_litedram) | walker_litedram | 1804 | 1596 | 208 | 0 | 1063 | 0 | 0 | 0 |
+| u_batch | walk_batch | 682 | 638 | 44 | 0 | 439 | 2 | 0 | 0 |
+| u_walker | walker | 1120 | 970 | 150 | 0 | 274 | 0 | 0 | 0 |
+
+## bitstream and Linux built again from the repository's scripts (setup slack 0.682 ns, 42915 LUTs)
+BENCH chase 1 a0db641a cycles 1521809 instret 362338 ns 28420000 ok
+BENCH chase 2 a0db641a cycles 1518889 instret 362314 ns 28392000 ok
+BENCH chase 3 a0db641a cycles 1485153 instret 362306 ns 28430000 ok
+BENCH hashget 1 e4a2bc35 cycles 676346 instret 191633 ns 10862000 ok
+BENCH hashget 2 e4a2bc35 cycles 645037 instret 183740 ns 11638000 ok
+BENCH hashget 3 e4a2bc35 cycles 687954 instret 191612 ns 11718000 ok
+BENCH hashget-pf 1 e4a2bc35 cycles 653515 instret 230184 ns 10984000 ok
+BENCH hashget-pf 2 e4a2bc35 cycles 708581 instret 241717 ns 11636000 ok
+BENCH hashget-pf 3 e4a2bc35 cycles 696692 instret 229932 ns 11840000 ok
+BENCH hashget-amac 1 e4a2bc35 cycles 876135 instret 380609 ns 15514000 ok
+BENCH hashget-amac 2 e4a2bc35 cycles 975745 instret 437604 ns 15914000 ok
+BENCH hashget-amac 3 e4a2bc35 cycles 839434 instret 382261 ns 14722000 ok
+BENCH hashget-hp 1 e4a2bc35 cycles 548741 instret 184350 ns 9118000 ok
+BENCH hashget-hp 2 e4a2bc35 cycles 541969 instret 182591 ns 9732000 ok
+BENCH hashget-hp 3 e4a2bc35 cycles 544682 instret 182669 ns 9024000 ok
+BENCH hashget-pf-hp 1 e4a2bc35 cycles 525084 instret 223590 ns 8520000 ok
+BENCH hashget-pf-hp 2 e4a2bc35 cycles 533702 instret 233575 ns 9208000 ok
+BENCH hashget-pf-hp 3 e4a2bc35 cycles 490075 instret 223345 ns 8686000 ok
+BENCH hashget-amac-hp 1 e4a2bc35 cycles 600439 instret 380405 ns 10878000 ok
+BENCH hashget-amac-hp 2 e4a2bc35 cycles 612251 instret 372878 ns 10266000 ok
+BENCH hashget-amac-hp 3 e4a2bc35 cycles 604791 instret 372756 ns 10980000 ok
+WALK table 80c00000, cache push 17184000 ns, meter: 186142 cycles, reads in flight x100 138
+BENCH hashget-walk 1 e4a2bc35 cycles 216986 instret 82336 ns 3912000 ok
+WALK table 80c00000, cache push 17286000 ns, meter: 188202 cycles, reads in flight x100 134
+BENCH hashget-walk 2 e4a2bc35 cycles 218488 instret 82359 ns 3946000 ok
+WALK table 80c00000, cache push 17320000 ns, meter: 184107 cycles, reads in flight x100 137
+BENCH hashget-walk 3 e4a2bc35 cycles 214878 instret 82344 ns 3868000 ok
+WALK table 80c00000, cache push 18664000 ns, meter: 45070 cycles, reads in flight x100 598
+BENCH hashget-batch 1 e4a2bc35 cycles 111647 instret 50294 ns 1808000 ok
+WALK table 80c00000, cache push 17912000 ns, meter: 82936 cycles, reads in flight x100 387
+BENCH hashget-batch 2 e4a2bc35 cycles 112388 instret 49864 ns 1834000 ok
+WALK table 80c00000, cache push 17236000 ns, meter: 44395 cycles, reads in flight x100 607
+BENCH hashget-batch 3 e4a2bc35 cycles 73183 instret 42062 ns 1078000 ok

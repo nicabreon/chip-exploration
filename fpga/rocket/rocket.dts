@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: Apache-2.0
+// Device tree of the SoC of tools/soc_nexys_walker.py, made with LiteX's
+// litex_json2dts_linux.py from csr.json, then edited by hand.
+/dts-v1/;
+
+/ {
+        compatible = "litex,digilent_nexys_video", "litex,soc";
+        model = "digilent_nexys_video";
+        #address-cells = <1>;
+        #size-cells    = <1>;
+
+
+        chosen {
+            bootargs = "console=liteuart earlycon=liteuart,0x12003800 rootwait root=/dev/ram0";
+        };
+
+        sys_clk: clock-50000000 {
+            compatible = "fixed-clock";
+            #clock-cells = <0>;
+            clock-frequency  = <50000000>;
+        };
+
+        cpus {
+            #address-cells = <1>;
+            #size-cells    = <0>;
+            timebase-frequency = <500000>;
+
+            CPU0: cpu@0 {
+                device_type = "cpu";
+                compatible = "riscv";
+                riscv,isa = "rv64i2p0_mafdc";
+                riscv,isa-base = "rv64i";
+                riscv,isa-extensions = "a", "c", "d", "f", "i", "m", "zicsr", "zifencei", "zihpm";
+                mmu-type = "riscv,sv39";
+                reg = <0>;
+                clock-frequency = <50000000>;
+                status = "okay";
+
+                d-cache-size = <16384>;
+                d-cache-sets = <4>;
+                d-cache-block-size = <64>;
+
+                i-cache-size = <16384>;
+                i-cache-sets = <4>;
+                i-cache-block-size = <64>;
+
+
+                tlb-split;
+                d-tlb-size = <32>;
+                d-tlb-sets = <1>;
+
+                i-tlb-size = <32>;
+                i-tlb-sets = <1>;
+
+
+                hardware-exec-breakpoint-count = <1>;
+                next-level-cache = <&memory>;
+                riscv,pmpgranularity = <4>;
+                riscv,pmpregions = <8>;
+
+                L0: interrupt-controller {
+                    #address-cells = <0>;
+                    #interrupt-cells = <0x00000001>;
+                    interrupt-controller;
+                    compatible = "riscv,cpu-intc";
+                };
+            };
+
+
+
+        };
+
+        memory: memory@80000000 {
+            device_type = "memory";
+            reg = <0x80000000 0x20000000>;
+        };
+
+        reserved-memory {
+            #address-cells = <1>;
+            #size-cells    = <1>;
+            ranges;
+
+            opensbi@80000000 {
+                reg = <0x80000000 0x200000>;
+            };
+
+        };
+
+        vreg_mmc: vreg_mmc {
+            compatible = "regulator-fixed";
+            regulator-name = "vreg_mmc";
+            regulator-min-microvolt = <3300000>;
+            regulator-max-microvolt = <3300000>;
+            regulator-always-on;
+        };
+
+        soc {
+            #address-cells = <1>;
+            #size-cells    = <1>;
+            compatible = "simple-bus";
+            interrupt-parent = <&intc0>;
+            ranges;
+
+            soc_ctrl0: soc_controller@12000000 {
+                compatible = "litex,soc-controller";
+                reg = <0x12000000 0xc>;
+                status = "okay";
+            };
+
+            lintc0: clint@2000000 {
+                compatible = "riscv,clint0";
+                interrupts-extended = <
+                    &L0 3 &L0 7>;
+                reg = <0x2000000 0x10000>;
+                reg-names = "control";
+            };
+
+            intc0: interrupt-controller@c000000 {
+                compatible = "sifive,fu540-c000-plic", "sifive,plic-1.0.0";
+                reg = <0xc000000 0x400000>;
+                #address-cells = <0>;
+                #interrupt-cells = <1>;
+                interrupt-controller;
+                interrupts-extended = <
+                    &L0 11 &L0 9>;
+                riscv,ndev = <32>;
+
+                reg-names = "control";
+                riscv,max-priority = <7>;
+
+            };
+
+            dbg_ctl: debug-controller@0 {
+                compatible = "sifive,debug-013", "riscv,debug-013";
+                interrupts-extended = <
+                    &L0 0x3F>;
+                reg = <0x0 0x1000>;
+                reg-names = "control";
+            };
+            err_dev: error-device@3000 {
+                compatible = "sifive,error0";
+                reg = <0x3000 0x1000>;
+            };
+            ext_it: external-interrupts {
+                interrupts = <1 2 3 4 5 6 7 8>;
+            };
+            rom: rom@10000 {
+                compatible = "sifive,rom0";
+                reg = <0x10000 0x10000>;
+                reg-names = "mem";
+            };
+
+            liteuart0: serial@12003800 {
+                compatible = "litex,liteuart";
+                reg = <0x12003800 0x100>;
+                interrupts = <1>;
+                status = "okay";
+            };
+
+            mmc0: mmc@12002000 {
+                compatible = "litex,mmc";
+                reg = <0x12002000 0x20>,
+                      <0x12002020 0x2c>,
+                      <0x1200204c 0x20>,
+                      <0x1200206c 0x20>,
+                      <0x1200208c 0x100>;
+                reg-names = "phy", "core", "reader", "writer", "irq";
+                clocks = <&sys_clk>;
+                vmmc-supply = <&vreg_mmc>;
+                bus-width = <0x04>;
+                interrupts = <2>;
+                big-endian;
+                status = "okay";
+            };
+
+            leds: gpio@12001800 {
+                compatible = "litex,gpio";
+                reg = <0x12001800 0x4>;
+                gpio-controller;
+                #gpio-cells = <2>;
+                litex,direction = "out";
+                status = "disabled";
+            };
+
+        };
+
+        aliases {
+
+                serial0 = &liteuart0;
+
+        };
+
+};
+
+&leds {
+        litex,ngpio = <4>;
+        status = "okay";
+};
+

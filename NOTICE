@@ -8,6 +8,10 @@ Third-party material and tools:
 - fpga/nexys-video.xdc: pin numbers and I/O standards taken from Digilent's
   Nexys-Video-Master.xdc (https://github.com/Digilent/digilent-xdc), which
   Digilent publishes under the MIT licence.
+- fpga/rocket/litex.patch: changes to LiteX
+  (https://github.com/enjoy-digital/litex, BSD 2-Clause); the context lines
+  are LiteX's. fpga/rocket/rocket.dts was made with a LiteX tool and edited.
+  LiteX, LiteDRAM, rocket-chip, Buildroot and Linux are not included.
 - The ASAP7 standard-cell library is not included. The measurement scripts
   read its Liberty files from a local directory; see VERIFY.md for where
   they come from. ASAP7 is distributed by its authors under its own licence.

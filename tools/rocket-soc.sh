@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Bitstream of the Rocket + walker SoC for the Nexys Video
+# (tools/soc_nexys_walker.py, docs/papan-rocket.md): LiteX generates it in WSL,
+# Vivado builds it on the Windows side. Nothing is loaded into the board.
+# 1. generate; 2. check that the devices Linux uses are where
+# fpga/rocket/rocket.dts says; 3. Vivado, a progress line every 30 s (about
+# 800 s in all); 4. only if timing is met: copy the bitstream and the board
+# tools to the staging folder %TEMP%/litex-rocket.
+# Env: LITEX (default ~/litex: a LiteX installation with venv/ and the changes
+# in fpga/rocket/), NAME (default ports: output in $LITEX/rocket-NAME, staged
+# as board-NAME.bit), VIVADO, GEN_ONLY=1 (stop after step 2).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+REPO=$PWD
+LITEX=${LITEX:-$HOME/litex}
+NAME=${NAME:-ports}
+VIVADO=${VIVADO:-/mnt/c/AMDDesignTools/2026.2/Vivado/bin/vivado.bat}
+R=$LITEX/rocket-$NAME
+B=$R/build/digilent_nexys_video
+TOP=digilent_nexys_video
+step() { echo "[rocket-soc $(date +%H:%M:%S)] $*"; }
+
+step "1/4 generate"
+mkdir -p "$R"
+(
+    . "$LITEX/venv/bin/activate"
+    cd "$R"
+    python "$REPO/tools/soc_nexys_walker.py" \
+        --cpu-type rocket --cpu-variant linuxnb --cpu-num-cores 1 --cpu-mem-width 2 \
+        --sys-clk-freq 50e6 --with-sdcard --uart-baudrate 1000000 --uart-fifo-depth 2048 \
+        --vivado-max-threads 8 --output-dir "$B" \
+        --build --no-compile-gateware --csr-json "$B/csr.json" >gen.log 2>&1
+) || { tail -25 "$R/gen.log"; exit 1; }
+
+step "2/4 device addresses"
+python3 -I - "$B/csr.json" fpga/rocket/rocket.dts <<'EOF'
+import json, re, sys
+csr = json.load(open(sys.argv[1]))
+have = set(csr["csr_bases"].values()) | {r["addr"] for r in csr["csr_registers"].values()}
+bad = 0
+for name, addr in re.findall(r"(serial|mmc|soc_controller)@([0-9a-f]+) \{", open(sys.argv[2]).read()):
+    ok = int(addr, 16) in have
+    bad += not ok
+    print("  %s 0x%s: %s" % (name, addr, "ok" if ok else "NOT IN THE SOC"))
+sys.exit(bad != 0)
+EOF
+[ -z "${GEN_ONLY:-}" ] || exit 0
+
+step "3/4 Vivado"
+GW=$B/gateware
+WIN_TEMP=$(wslpath "$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')")
+WORK=$WIN_TEMP/litex-$TOP          # made by this script only
+STAGE=$WIN_TEMP/litex-rocket
+rm -rf "$WORK"
+mkdir -p "$WORK" "$STAGE" "$GW/out"
+cp "$GW"/*.v "$GW"/*.xdc "$GW"/*.init "$GW/$TOP.tcl" "$WORK/"
+# the sources the script reads by absolute path go beside it
+grep -oE 'read_verilog \{/[^}]+\}' "$GW/$TOP.tcl" | sed -E 's/read_verilog \{(.*)\}/\1/' |
+    while read -r f; do cp "$f" "$WORK/"; done
+sed -i -E 's#read_verilog \{/[^}]*/([^/}]+)\}#read_verilog {\1}#' "$WORK/$TOP.tcl"
+(cd "$WORK" && cmd.exe /c "$(wslpath -w "$VIVADO")" -mode batch -nojournal -log vivado.log -source $TOP.tcl) \
+    >"$R/vivado-run.log" 2>&1 &
+pid=$!
+t0=$(date +%s)
+while kill -0 $pid 2>/dev/null; do
+    sleep 30
+    phase=$(grep -E '^(Starting [A-Za-z_ ]+(Task|design)|Phase [0-9]+ [A-Z][A-Za-z ]+$|write_bitstream)' "$WORK/vivado.log" 2>/dev/null | tr -d '\r' | tail -1 || true)
+    step "  $(($(date +%s) - t0)) s of about 800: ${phase:-starting}"
+done
+wait $pid || { grep -E '^ERROR' "$WORK/vivado.log" | head; exit 1; }
+cp "$WORK/vivado.log" "$WORK/$TOP.bit" "$WORK"/*timing*.rpt "$WORK"/*utilization*.rpt "$GW/out/"
+grep -A3 'WNS(ns)' "$GW/out/${TOP}_timing.rpt" | sed -n '1p;3p' | cut -c1-110
+grep -E '^\| (Slice LUTs|Slice Registers|Block RAM Tile) ' "$GW/out/${TOP}_utilization_place.rpt" | sort -u | cut -c1-90
+grep -hE '\| +(ExampleRocketSystem|walker_litedram|u_batch|u_walker) ' "$GW/out/${TOP}_utilization_hierarchical_place.rpt" | cut -c1-125
+grep -q 'All user specified timing constraints are met' "$GW/out/${TOP}_timing.rpt" ||
+    { step "TIMING NOT MET: not staged"; exit 1; }
+
+step "4/4 stage"
+cp "$GW/out/$TOP.bit" "$STAGE/board-$NAME.bit"
+cmp "$GW/out/$TOP.bit" "$STAGE/board-$NAME.bit"
+cp tools/board-boot.py tools/board-send.py tools/board-boot.ps1 tools/jtag-load.py tools/jtag-load.tcl \
+    tools/jtagbone.tcl tools/jtag-walker-test.tcl tools/fpga-board.tcl "$STAGE/"
+step "done: $STAGE/board-$NAME.bit"
