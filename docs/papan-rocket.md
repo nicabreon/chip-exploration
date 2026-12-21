@@ -12,6 +12,8 @@ dibangun ke walker lalu mengerjakan 2.048 GET makan rata-rata 1,76 ms, lawan
 8,89 ms untuk perangkat lunak terbaik di inti yang sama: **5,0× lebih cepat**,
 dengan checksum yang sama. Tanpa ongkos serah-terima, bagian GET-nya 1,25 ms
 (7,1×). Di samping inti *out-of-order* (NaxRiscv) keunggulannya sama: 5,4–5,7×.
+Walker kalah kalau tabel berubah lebih sering dari sekitar sekali per 128–256
+GET, atau kalau tabel yang baru dibangun lebih besar dari 2 MiB.
 
 **Koreksi.** Versi pertama halaman ini memakai bitstream yang mode borongannya
 salah menjawab sekitar satu dari 1,4 juta GET. Penyebab dan perbaikannya ada di
@@ -191,6 +193,70 @@ putaran). `tools/test-nax-dma.sh` menyimulasikan intinya sendiri dengan port DMA
 
 Data mentahnya di `results/board-nax.txt`.
 
+## Kapan walker menang, dan kapan tidak
+
+`bench/sweep.c` mengulang hashget untuk 33 titik (ukuran tabel, panjang rantai,
+pola kunci, jumlah GET per borongan) di ketiga konfigurasi, 12 kali per titik.
+Perangkat lunak yang dipakai di tiap titik adalah yang tercepat dari lima: biasa,
+prefetch 2, 4, atau 8 GET di depan, dan AMAC. Percepatan di bawah sudah termasuk
+serah-terima seluruh tabel yang baru dibangun, kecuali disebut lain.
+
+**Ukuran tabel** (rata-rata 2 simpul per bucket, 2.048 GET, kunci condong):
+
+| Tabel | Rocket | NaxRiscv, bawaan | NaxRiscv, 8 miss | Rocket, GET saja |
+| --- | --- | --- | --- | --- |
+| 4 KiB | 2,6× | 3,0× | 2,4× | 2,7× |
+| 17 KiB | 3,0× | 3,8× | 3,7× | 3,7× |
+| 68 KiB | 4,1× | 5,9× | 4,6× | 5,0× |
+| 272 KiB | 4,8× | 5,4× | 5,8× | 6,3× |
+| 544 KiB | 4,9× | 5,9× | 6,1× | 6,1× |
+| 1,1 MiB | 4,6× | 5,5× | 5,4× | 6,6× |
+| 2,1 MiB | 3,2× | 2,9× | 3,0× | 8,1× |
+| 4,3 MiB | **0,55×** | **0,45×** | **0,45×** | 7,4× |
+| 8,5 MiB | **0,23×** | **0,17×** | **0,17×** | 9,2× |
+
+**Panjang rantai** (16.384 simpul, 2.048 GET):
+
+| Simpul dibaca per GET | 1,4 | 2,0 | 3,2 | 4,6 | 8,7 | 15 | 29 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Rocket | 2,9× | 4,1× | 4,9× | 7,4× | 9,4× | 11,4× | 12,5× |
+| NaxRiscv, bawaan | 3,7× | 4,8× | 6,1× | 7,9× | 9,8× | 10,9× | 12,0× |
+| NaxRiscv, 8 miss | 3,7× | 4,8× | 6,7× | 6,7× | 9,8× | 11,3× | 11,7× |
+
+**GET per borongan** (tabel 544 KiB, diserahkan ulang sebelum tiap borongan):
+
+| GET | 16 | 64 | 128 | 256 | 512 | 2.048 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Rocket | 0,14× | 0,44× | 0,87× | 1,8× | 3,1× | 5,2× |
+| NaxRiscv, bawaan | 0,10× | 0,32× | 0,75× | 1,6× | 3,2× | 5,7× |
+| NaxRiscv, 8 miss | 0,10× | 0,32× | 0,79× | 1,6× | 2,9× | 6,6× |
+| Rocket, GET saja | 1,5× | 3,1× | 2,8× | 6,5× | 6,3× | 6,6× |
+
+- **Walker menang** di semua tabel sampai 2,1 MiB kalau ada 2.048 GET per
+  perubahan tabel: 2,0–12,5×. Makin panjang rantainya, makin besar.
+- **Walker kalah kalau tabel sering berubah.** Titik impasnya di antara 128 dan
+  256 GET per perubahan untuk tabel 544 KiB.
+- **Walker kalah di tabel di atas 2 MiB yang baru dibangun ulang.** GET-nya tetap
+  6–12× lebih cepat, tetapi `walk_clean.v` hanya mengamati 2 MiB. Selebihnya
+  dibaca baris demi baris: 14 ms untuk 4,3 MiB, 39 ms untuk 8,5 MiB di Rocket.
+  Impasnya baru di sekitar 4.000–15.000 GET. Ini batas modul itu, bukan batas
+  walkernya.
+- **Tabel yang tidak berubah tidak butuh serah-terima**, jadi yang berlaku baris
+  "GET saja": walker unggul sejak borongan 16 GET.
+- **Tabel kecil yang muat di cache pun menang**, padahal dugaan awalnya kalah. CPU
+  butuh sekitar 1 us (50 siklus) per GET walaupun datanya di cache, sedangkan
+  walker mengerjakan 8 sekaligus. **Ini sangat bergantung pada clock 50 MHz:** di
+  clock tinggi cache ikut cepat dan DRAM tidak, jadi di sana keunggulan untuk
+  tabel kecil kemungkinan hilang.
+- **Pola kunci tidak banyak berpengaruh.** Kunci merata memberi 2,0–7,7× untuk
+  tabel sampai 1,1 MiB, kunci condong 2,4–6,1×.
+- **Ketelitiannya:** titik yang sama (544 KiB, 2.048 GET) terukur tiga kali di tiap
+  konfigurasi, dan selisihnya sampai 9%. Perbedaan sekecil itu di tabel jangan
+  diartikan.
+
+Semua 99 titik memberi checksum yang sama dengan PC. Tabel lengkapnya:
+`tools/sweep-table.py` (dari `results/board-sweep.txt`).
+
 ## GET yang salah
 
 Bitstream borongan yang pertama menjawab "tidak ada" untuk 64 dari 88,8 juta
@@ -212,17 +278,17 @@ sekitar 6.000 GET borongan.
 
 ## Batasannya
 
-- **Walker baru menang kalau GET-nya cukup banyak.** Serah-terima 0,51 ms
-  terbayar setelah kira-kira 140 GET per perubahan tabel (perkiraan dari
-  rata-rata di atas).
-- **Tabel harus di satu huge page**, karena walker memakai alamat fisik. CPU tidak
+- **Walker baru menang kalau GET-nya cukup banyak**, dan serah-terima yang cepat
+  hanya untuk 2 MiB (lihat "Kapan walker menang, dan kapan tidak").
+- **Tabel harus bersambung di memori fisik** (satu huge page, atau beberapa yang
+  berurutan), karena walker memakai alamat fisik. CPU tidak
   boleh mengubah tabel selama walker bekerja.
 - **Energi belum diukur.** Percepatan tidak otomatis berarti hemat: walker
   membaca DRAM lebih sering daripada CPU, karena ia tidak punya cache.
 - **Kedua inti yang diuji kecil dan tanpa L2.** Inti *out-of-order* yang jauh
   lebih besar bisa mengerjakan beberapa GET sekaligus, jadi keunggulan walker
   bisa mengecil.
-- **Satu beban kerja, satu ukuran tabel.**
+- **Satu jenis beban kerja:** pencarian tabel hash, semua kuncinya ada.
 - **50 MHz.** Yang berarti perbandingannya, bukan milidetiknya. Di clock tinggi,
   DRAM lebih jauh dalam hitungan siklus dan perbandingannya bisa berubah.
 
@@ -266,6 +332,7 @@ Yang diperlukan di luar repositori ini:
 | Boot dan uji (Windows, dari `%TEMP%\litex-rocket`) | `powershell -File board-boot.ps1 -Bit board-clean.bit -Commands cmds.txt` | ±2,5 menit |
 | Sama, dengan NaxRiscv | tambah `-Images images-nax`, `-Bit board-nax.bit` | ±2,5 menit |
 | Kirim program kecil ke Linux yang sedang jalan | `python board-send.py COM3 1000000 console.log -f FILE -c 'PERINTAH'` | beberapa detik |
+| Sapuan ukuran, rantai, borongan (di papan) | `echo 16 > /proc/sys/vm/nr_hugepages; /root/bench/sweep 12` | 1 menit |
 | Uji lama di papan | `/root/bench/walkstress 15`, `/root/bench/cleandiag 700 hp` | 1–2 menit |
 
 Langkah-langkah ini sudah dicoba dari awal sampai akhir pada 21 Desember 2026,

@@ -27,6 +27,11 @@ for p in $PROGS; do
     src=$base
     extra=""
     case $base in
+    sweep)                             # its .expect: the host's checksums, for tools/sweep-table.py -e
+        $CC $CFLAGS -o "$OUT/$p" bench/sweep.c
+        gcc -O2 -DHOST -o "$OUT/$p.host" bench/sweep.c
+        "$OUT/$p.host" >"$OUT/$p.expect"
+        echo "$p: $(grep -c ^SW "$OUT/$p.expect") points"; continue ;;
     *-pf) src=${base%-pf}; extra="-DPREFETCH" ;;
     *-amac) src=${base%-amac}; extra="-DPREFETCH -DAMAC" ;;
     *-batch) src=${base%-batch}; extra="-DWALK -DBATCH -DHUGEPAGES" ;;
