@@ -14,8 +14,9 @@ dengan checksum yang sama. Tanpa ongkos serah-terima, bagian GET-nya 1,25 ms
 (7,1×). Di samping inti *out-of-order* (NaxRiscv) keunggulannya sama: 5,4–5,7×.
 Walker kalah kalau tabel berubah lebih sering dari sekitar sekali per 64–128
 GET. Itu berlaku untuk tabel sampai 8,5 MiB, yang terbesar yang diuji. Untuk
-pekerjaan lain: menelusuri rantai panjang 2,7–10,1×, menjumlah baris embedding
-1,6–4,5×.
+pekerjaan lain: menelusuri rantai panjang 2,7–10,0×, menjumlah baris embedding
+2,4–5,4×. Dengan cara membaca jawaban yang lebih baik, hashget di tabel 544 KiB
+menjadi 7,2–8,1× di kedua inti ("Ke mana waktu pekerjaan pendek").
 
 **Koreksi.** Versi pertama halaman ini memakai bitstream yang mode borongannya
 salah menjawab sekitar satu dari 1,4 juta GET. Penyebab dan perbaikannya ada di
@@ -281,7 +282,8 @@ termasuk NaxRiscv dengan 8 miss) atau `results/board-sweep-16m.txt`.
 
 Hashget hanya satu jenis pekerjaan. `bench/sweep.c` sekarang juga menguji dua yang
 lain, dengan cara yang sama: 12 ulangan per titik, lawan perangkat lunak tercepat di
-inti yang sama. Hasil mentahnya di `results/board-sweep-more.txt`.
+inti yang sama. Kedua tabel ini memakai cara membaca jawaban yang lebih baik
+("Ke mana waktu pekerjaan pendek"); mentahnya di `results/board-sweep-read.txt`.
 
 **Embedding** (grup `e` dan `f`): menjumlah 16 angka dari satu baris tabel, 2.048
 baris acak per borongan. Walker yang lama tidak bisa mengerjakannya, karena ia hanya
@@ -291,11 +293,11 @@ serah-terima:
 
 | Tabel, baris merata | Rocket: perangkat lunak → walker | | NaxRiscv | |
 | --- | --- | --- | --- | --- |
-| 16 KiB | 1,49 → 0,52 us | 2,9× / 2,6× | 0,96 → 0,32 us | 3,0× / 2,3× |
-| 256 KiB | 1,61 → 0,53 us | 3,0× / 2,6× | 1,78 → 0,32 us | 5,5× / 4,1× |
-| 1 MiB | 1,54 → 0,48 us | 3,2× / 2,7× | 1,86 → 0,28 us | 6,5× / 4,5× |
-| 4 MiB | 1,62 → 0,48 us | 3,4× / 2,5× | 1,86 → 0,31 us | 6,1× / 3,5× |
-| 8 MiB | 1,85 → 0,51 us | 3,6× / 2,5× | 1,83 → 0,34 us | 5,4× / 3,0× |
+| 16 KiB | 1,48 → 0,34 us | 4,4× / 3,7× | 0,94 → 0,29 us | 3,2× / 2,4× |
+| 256 KiB | 1,62 → 0,34 us | 4,8× / 3,7× | 1,79 → 0,23 us | 7,7× / 5,1× |
+| 1 MiB | 1,65 → 0,34 us | 4,9× / 3,9× | 1,85 → 0,22 us | 8,5× / 5,4× |
+| 4 MiB | 1,64 → 0,32 us | 5,1× / 3,5× | 1,89 → 0,22 us | 8,6× / 4,2× |
+| 8 MiB | 1,83 → 0,35 us | 5,3× / 2,9× | 1,87 → 0,24 us | 7,9× / 3,8× |
 
 **Rantai** (grup `l` dan `m`): 65.536 simpul 64 byte berurutan acak, dipotong menjadi
 beberapa rantai; tiap rantai ditelusuri sampai simpul terakhir. Waktu per simpul,
@@ -303,30 +305,31 @@ percepatan dengan serah-terima:
 
 | Rantai sekaligus | Rocket: perangkat lunak → walker | | NaxRiscv | |
 | --- | --- | --- | --- | --- |
-| 1 | 1,35 → 0,49 us | 2,7× | 1,47 → 0,49 us | 3,0× |
-| 2 | 0,84 → 0,25 us | 3,3× | 0,75 → 0,25 us | 2,9× |
-| 4 | 0,78 → 0,13 us | 5,7× | 0,76 → 0,13 us | 5,6× |
-| 8 | 0,79 → 0,08 us | 9,8× | 0,77 → 0,08 us | 9,5× |
-| 64 | 0,79 → 0,08 us | 9,7× | 0,77 → 0,08 us | 9,5× |
-| 1.024 | 0,81 → 0,08 us | 9,8× | 0,80 → 0,08 us | 9,5× |
+| 1 | 1,35 → 0,49 us | 2,7× | 1,46 → 0,49 us | 3,0× |
+| 2 | 0,86 → 0,25 us | 3,4× | 0,75 → 0,25 us | 3,0× |
+| 4 | 0,80 → 0,13 us | 5,8× | 0,75 → 0,13 us | 5,5× |
+| 8 | 0,80 → 0,08 us | 9,8× | 0,75 → 0,08 us | 9,4× |
+| 64 | 0,80 → 0,08 us | 9,8× | 0,75 → 0,08 us | 9,4× |
+| 1.024 | 0,83 → 0,08 us | 9,9× | 0,78 → 0,08 us | 9,6× |
 
-- **Rantai: 2,7–3,3× untuk satu atau dua rantai, 7,8–10,1× mulai 8 rantai.** Dengan
+- **Rantai: 2,7–3,4× untuk satu atau dua rantai, 8,2–10,0× mulai 8 rantai.** Dengan
   satu rantai tidak ada yang bisa dikerjakan bersamaan, jadi 2,7–3,0× itu murni dari
   jalan yang lebih pendek ke DRAM. Selebihnya dari 8 penelusuran sekaligus.
-- **Embedding: keunggulannya lebih kecil**, 2,1–2,9× di Rocket dan 1,6–4,5× di
-  NaxRiscv dengan serah-terima (tanpa: 2,3–4,1× dan 2,1–6,5×). Alamatnya sudah
+- **Embedding: keunggulannya lebih kecil**, 2,8–3,9× di Rocket dan 2,4–5,4× di
+  NaxRiscv dengan serah-terima (tanpa: 3,8–5,8× dan 3,2–8,6×). Alamatnya sudah
   diketahui sejak awal, jadi prefetch bekerja baik.
 - **Tabel embedding jarang berubah saat dipakai**, jadi angka tanpa serah-terima yang
   lebih mendekati pemakaian nyata.
-- **Walker punya batas bawah sekitar 0,5 us per operasi di Rocket dan 0,3 us di
-  NaxRiscv**, entah pekerjaannya satu baris embedding atau rantai 1,4–4,6 simpul. Di
+- **Walker punya batas bawah: di pengukuran pertama sekitar 0,5 us per operasi di
+  Rocket dan 0,3 us di NaxRiscv**, entah pekerjaannya satu baris embedding atau rantai 1,4–4,6 simpul. Di
   simulasi, dengan memori AXI tiruan yang lebih cepat, satu baris butuh 5 siklus; di
   papan 14–28 siklus. Sebabnya ada di "Ke mana waktu pekerjaan pendek".
 - **Perangkat lunak pembandingnya diperkuat.** `mix` adalah AMAC dengan lebih sedikit
   pemeriksaan per simpul. Untuk rantai ia yang tercepat, kecuali untuk satu rantai.
   Untuk hashget ia menang di Rocket pada tabel besar dan rantai panjang, dan di
   NaxRiscv hanya pada rantai panjang. Akibatnya rentang hashget di bagian sebelumnya
-  sedikit turun: **1,9–11,3×**, bukan 2,0–12,8×. Untuk tabel 544 KiB, ukuran yang
+  sedikit turun: 1,9–11,3×, bukan 2,0–12,8× (dengan cara membaca yang lebih baik
+  3,0–11,2×). Untuk tabel 544 KiB, ukuran yang
   dipakai di tabel "Hasil", ia tidak mengubah apa-apa.
 - **Pemeriksaannya:** 130 titik, semua checksum sama dengan PC; 171,7 juta GET tanpa
   yang salah, 2.800 serah-terima tanpa nilai basi.
@@ -361,6 +364,21 @@ ulangan, us per GET; embedding 1 MiB dan hashget 544 KiB:
   7,3 baca DRAM bersamaan dari maksimal 8.
 
 Data mentahnya di `results/board-floor.txt`.
+
+**Hasilnya setelah diperbaiki.** Sekarang `sweep` membaca jawaban per kelompok, dengan
+atau tanpa prefetch, dan memakai yang lebih cepat dari keduanya. Bitstream-nya sama.
+Percepatan dengan serah-terima, sebelum → sesudah:
+
+| Pekerjaan | Rocket | NaxRiscv |
+| --- | --- | --- |
+| Embedding, 16 KiB–8 MiB | 2,1–2,9× → 2,8–3,9× | 1,6–4,5× → 2,4–5,4× |
+| Hashget 544 KiB | 5,7–6,1× → 7,3–8,1× | 6,7–7,4× → 7,2–7,7× |
+| Hashget, semua ukuran dan rantai | 1,9–10,0× → 3,0–10,0× | 2,5–11,3× → 3,2–11,2× |
+| Rantai, 8 atau lebih | 7,8–9,8× → 8,3–10,0× | 8,2–10,1× → 8,2–9,6× |
+
+Rantai tidak berubah karena jawabannya hanya sedikit. Borongan 64 GET di Rocket sekarang
+impas (0,99×), tadinya 0,54×. Tabel "Hasil" dan "Kapan walker menang" masih memakai cara
+lama, jadi angkanya untuk hashget lebih rendah dari yang di sini.
 
 ## GET yang salah
 

@@ -8,6 +8,8 @@
 # the walker is ahead, if a GET costs the same in a smaller batch.
 # With -e FILE every checksum must be that of the host build
 # (target/bench-linux/sweep.expect, tools/build-bench-linux.sh).
+# "walk" is the faster of the walker's two programs (walk, walkpf), where a file
+# has both.
 import argparse, re, sys
 from statistics import mean
 
@@ -32,7 +34,8 @@ for part in re.split(r"(?m)^# ==== ", text):
             print("CHECKSUM NOT THE HOST'S: " + head)
         q = int(gets)
         t = {l.split()[1]: mean(map(int, l.split()[2:])) / (1000 if a.n else 1) / q for l in body.strip().split("\n")}
-        names = [m for m in t if m not in ("hand", "walk")]
+        names = [m for m in t if m not in ("hand", "walk", "walkpf")]
+        t["walk"] = min(t["walk"], t.get("walkpf", t["walk"]))
         if names != before:
             print("      keys      KiB    nodes  GETs | us per GET: " + " ".join("%8s" % m for m in names) + "     walk     hand | GETs alone  with handover  even")
             before = names

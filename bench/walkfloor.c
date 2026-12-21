@@ -2,7 +2,8 @@
 // Where does the time of a short batch go? Diagnostic for the board's walker
 // (as root, huge pages as for sweep.c, whose table and queries it uses): a
 // batch of 2048 GETs taken apart into the walker's own part and the CPU's.
-//   total   as in sweep.c: the CPU reads and adds the values up as they come
+//   total   as in sweep.c at first: the CPU reads and adds the values up as they
+//           come, and looks for new ones inside that loop
 //   engine  the walker alone: the CPU waits in a loop without memory accesses
 //           and looks at the busy register every 2 us or so
 //   poll    the same, but looking all the time
@@ -48,6 +49,21 @@ static long long engine(const uint32_t *keys, uint32_t spin) {
     t = now() - t;
     __asm__ volatile("fence" ::: "memory");
     return t;
+}
+static uint32_t by_one(void) {
+    uint32_t acc = 0;
+    w[0] = WADDR(bucket);
+    w[1] = WADDR(node);
+    w[2] = (sh + 2) | (0u << 8) | (1u << 12) | (2u << 16) | rows << 20;
+    __asm__ volatile("fence" ::: "memory");
+    *(volatile uint64_t *)&w[0x80 / 4] = (uint64_t)WADDR(qb) << 32 | WADDR(qkey);
+    *(volatile uint64_t *)&w[0x88 / 4] = (uint64_t)Q << 32 | WADDR(qval);
+    for (uint32_t q = 0, ready = 0; q < Q; q++) {
+        while (q >= ready) { ready = w[0x90 / 4]; __asm__ volatile("fence" ::: "memory"); }
+        acc += rotl(qval[q], q & 31);
+    }
+    while (w[0x94 / 4]) ;
+    return acc;
 }
 static uint32_t start_and_read(int p) {
     w[0] = WADDR(bucket);
@@ -113,7 +129,7 @@ int main(int argc, char **argv) {
                     tm[p][r] = now() - t;
                 } else if (p == TOTAL) {
                     long long t = now();
-                    got = walk() ^ probes;
+                    got = by_one();
                     tm[p][r] = now() - t;
                 } else {
                     tm[p][r] = engine(p == ONEARR ? qb : qkey, p == POLL ? 0 : 50);

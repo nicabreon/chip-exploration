@@ -9,7 +9,11 @@
 //   mix8            the same with less to do for each node: a slot always holds
 //                   a node, the bucket is prefetched and read before
 //                   (added 2026-12-21; not in the first two result files)
-//   walk            the walker's batch command (rtl/board/walk_batch.v)
+//   walk            the walker's batch command (rtl/board/walk_batch.v); the CPU
+//                   asks how far it is once for all the values that are there
+//   walkpf          the same, prefetching the values two lines ahead
+//                   (result files before 2026-12-21 16:30 have one "walk" that
+//                   asked in the loop over the values: slower, bench/walkfloor.c)
 //   hand            handing the table to the walker first (walk_clean.v)
 // Each repetition builds the table again with other values, hands it over,
 // lets the walker answer, then runs the software methods, which so find the
@@ -297,7 +301,7 @@ static uint32_t hand(void) {
     while (w[0xa8 / 4]) ;
     return 0;
 }
-static uint32_t walk(void) {
+static inline __attribute__((always_inline)) uint32_t batch(int ahead) {
     uint32_t acc = 0, p0 = w[0x28 / 4];
     w[0] = WADDR(bucket);
     w[1] = WADDR(node);
@@ -305,19 +309,26 @@ static uint32_t walk(void) {
     __asm__ volatile("fence" ::: "memory");
     *(volatile uint64_t *)&w[0x80 / 4] = (uint64_t)WADDR(qb) << 32 | WADDR(qkey);
     *(volatile uint64_t *)&w[0x88 / 4] = (uint64_t)Q << 32 | WADDR(qval);
-    for (uint32_t q = 0, ready = 0; q < Q; q++) {
-        while (q >= ready) { ready = w[0x90 / 4]; __asm__ volatile("fence" ::: "memory"); }
-        acc += rotl(qval[q], q & 31);
+    const uint32_t *const v = qval, n = Q;
+    for (uint32_t q = 0; q < n;) {
+        uint32_t ready = w[0x90 / 4];
+        __asm__ volatile("fence" ::: "memory");
+        for (; q < ready; q++) {
+            if (ahead && (q & 15) == 0 && q + 32 < ready) PF(&v[q + 32]);
+            acc += rotl(v[q], q & 31);
+        }
     }
     while (w[0x94 / 4]) ;              // the walker's registers are ours again
     probes = w[0x28 / 4] - p0;
     return acc ^ probes;
 }
+static __attribute__((noinline)) uint32_t walk(void) { return batch(0); }
+static __attribute__((noinline)) uint32_t walkpf(void) { return batch(1); }
 #endif
 
 struct method { const char *name; uint32_t (*f)(void); };
 #ifndef HOST
-#define WALKER {"hand", hand}, {"walk", walk},
+#define WALKER {"hand", hand}, {"walk", walk}, {"walkpf", walkpf},
 #else
 #define WALKER
 #endif
@@ -352,8 +363,9 @@ static void point(char group, int skew, uint32_t k, uint32_t b, uint32_t q, uint
         if (emb) build_rows(r); else if (lst) build_lists(r); else build(r);
         uint32_t c[NMAX];
         for (uint32_t m = 0; m < NM; m++) {
-            // the software methods take turns at being first
+            // the two ways of the walker, and the software methods, take turns at being first
             uint32_t i = m;
+            if (m > 0 && m < WM) i = 1 + (m - 1 + r) % (WM - 1);
             if (m >= WM) i = WM + (m - WM + r) % NS;
             long long t = now();
             c[i] = M[i].f();
