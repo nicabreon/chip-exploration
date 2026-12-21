@@ -314,8 +314,10 @@ module dcache #(
 
     // a read must not arrive during F2 of another (the DRAM bus spaces them
     // T_BUS >= 4 cycles apart)
+`ifndef SYNTHESIS
     always @(posedge clk) if (!rst && f1 && f2) begin
         $display("dcache: fill overlap");
         $finish;
     end
+`endif
 endmodule

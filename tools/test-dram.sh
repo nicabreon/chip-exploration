@@ -41,23 +41,32 @@ run() {   # prog -> output lines
         rtl/ref/rv32_core.v rtl/ref/dcache.v rtl/ref/sram_line.v rtl/ref/walker.v
     vvp -n "$v" | grep -E '^(all|phase|region|TIMEOUT|dcache|dram_model|mem_arb|walker)'
 }
-for p in sort hash parse; do
+# every simulation at once, each with its own output file
+for p in $DPROGS; do
+    run "$p" >"$OUT/$p.$TAG.txt" &
+done
+plain() {   # prog -> its line on the plain core
+    local p=$1
     iverilog -g2005 -Wno-timescale -o "$OUT/$p.plain.vvp" -DPROG="\"$B/$p.hex\"" \
         tb/tb_rv32.v rtl/ref/rv32_core.v
-    plain=$(vvp -n "$OUT/$p.plain.vvp" | grep -oE 'cycles [0-9]+')
-    got=$(run "$p" | grep '^all' || true)
+    vvp -n "$OUT/$p.plain.vvp" | grep -oE 'cycles [0-9]+'
+}
+for p in sort hash parse; do
+    plain "$p" >"$OUT/$p.plain.txt" &
+    run "$p" >"$OUT/$p.$TAG.txt" &
+done
+wait
+for p in sort hash parse; do
+    plain=$(cat "$OUT/$p.plain.txt")
+    got=$(grep '^all' "$OUT/$p.$TAG.txt" || true)
     want=$(cat "$B/$p.expect")
-    if grep -q "checksum $want" <<<"$got" && grep -q "^all $plain " <<<"$got"; then
+    if grep -q "checksum $want" <<<"$got" && [ -n "$plain" ] && grep -q "^all $plain " <<<"$got"; then
         echo "$p: PASS same as plain core ($plain)"
     else
         echo "$p: FAIL want $want and $plain, got: $got"
         fail=1
     fi
 done
-for p in $DPROGS; do
-    run "$p" >"$OUT/$p.$TAG.txt" &
-done
-wait
 for p in $DPROGS; do
     f="$OUT/$p.$TAG.txt"
     want=$(cat "$B/$p.expect")

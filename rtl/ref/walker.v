@@ -26,6 +26,9 @@
 //
 // DRAM side: one line read per request (d_req for a cycle), ids {1, context};
 // data come back with their id (d_rvalid, d_rid), at most one line a cycle.
+// d_sub tells which 16-byte part of the line holds the word asked for, so a
+// DRAM port narrower than a line can read just that part (a node's fields lie
+// in its first 16 bytes when nodes are 32-byte aligned).
 module walker #(
     parameter C = 8,               // GETs walked at once
     parameter CW = 3,              // log2(C), at most 4
@@ -45,6 +48,7 @@ module walker #(
     output reg          d_req,
     output reg  [31:0]  d_addr,
     output reg  [4:0]   d_id,
+    output reg  [1:0]   d_sub,     // 16-byte part of the line that holds the word (for narrow DRAM ports)
     input  wire         d_rvalid,
     input  wire [4:0]   d_rid,
     input  wire [511:0] d_rdata
@@ -179,6 +183,7 @@ module walker #(
                     caddr[rc] <= r_naddr;
                     d_req <= 1'b1;
                     d_addr <= {r_naddr[31:6], 6'd0};
+                    d_sub <= r_naddr[5:4];
                     d_id <= 5'd16 + rc;
                 end
             end
@@ -192,15 +197,18 @@ module walker #(
                 rq_h <= rq_h + 1'b1;
                 d_req <= 1'b1;
                 d_addr <= {s_addr[31:6], 6'd0};
+                d_sub <= s_addr[5:4];
                 d_id <= 5'd16 + c_free;
             end
         end
     end
 
     // the core must keep its GETs within the queues
+`ifndef SYNTHESIS
     always @(posedge clk) if (!rst && mm_en && mm_we && mm_addr == 8'h14 &&
                               rq_t - rq_h == QD) begin
         $display("walker: request queue overflow");
         $finish;
     end
+`endif
 endmodule

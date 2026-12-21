@@ -47,7 +47,7 @@ build)
     rm -rf "$WORK"
     mkdir -p "$WORK/rtl" "$WORK/board"
     cp rtl/cell/*.v "$WORK/rtl/"
-    cp rtl/board/*.v "$WORK/board/"
+    cp rtl/board/board_*.v rtl/board/uart_tx.v "$WORK/board/"
     cp "$OUT"/image/* fpga/nexys-video.xdc tools/fpga-board.tcl "$WORK/"
     vivado build out "$CLK_DIV" ${KERNEL:+KERNEL}
     cp "$WORK"/out/* "$WORK/vivado-build.log" "$OUT/"
