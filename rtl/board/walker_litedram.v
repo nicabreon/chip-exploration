@@ -29,7 +29,8 @@
 //   port use one bank at a time, so with a single port reads of different
 //   banks would wait for each other. The ports share the read data, as they do
 //   in LiteDRAM (one bank answers in a cycle).
-//   The walker asks for 64-byte lines; a node or bucket it needs lies in one
+//   The walker asks for 64-byte lines (or, when it sums rows, for each of a
+//   line's four beats); a node or bucket it needs lies in one
 //   16-byte beat (nodes 32-byte aligned, fields in its first 16 bytes), so
 //   the bridge reads only that beat and places it in the line at its offset.
 //   DRAM starts at physical address BASE.
@@ -113,7 +114,7 @@ module walker_litedram #(
     wire [7:0]   m_addr = bat_busy ? e_addr : off;
     wire [31:0]  m_wdata = bat_busy ? e_wdata : wb_dat_w;
 
-    walker u_walker (
+    walker #(.SUM(1)) u_walker (
         .clk(clk), .rst(rst),
         .mm_en(m_en), .mm_we(m_we), .mm_addr(m_addr), .mm_wdata(m_wdata),
         .mm_rdata(mm_rdata), .mm_wait(mm_wait),
@@ -194,8 +195,9 @@ module walker_litedram #(
     end
 
     // ------------------------------------------------ DRAM bridge
-    // one queue for each bank, on a port of its own. At most 8 walker requests
-    // are outstanding (one per context), so 8-deep queues never overflow.
+    // one queue for each bank, on a port of its own. At most 32 walker requests
+    // are outstanding (one per context, four when it sums rows), so 32-deep
+    // queues never overflow.
     localparam BB = 3;                     // 8 banks
     wire [31:0]  rel = d_addr - BASE;
     wire [AW-1:0] unit = {rel[AW+3:6], d_sub};
@@ -208,20 +210,20 @@ module walker_litedram #(
     generate
         for (g = 0; g < 8; g = g + 1) begin : bank
             // {id, 16-byte slot in the line, address without the bank}
-            reg [6+AW-BB:0] q [0:7];
-            reg [6:0]       tq [0:7];      // tags of the reads on their way
-            reg [3:0]       q_h, q_t, t_h, t_t;
+            reg [6+AW-BB:0] q [0:31];
+            reg [6:0]       tq [0:31];     // tags of the reads on their way
+            reg [5:0]       q_h, q_t, t_h, t_t;
             reg             v;
             reg [6+AW-BB:0] c;             // the command at the port
             wire            pop = q_h != q_t && (!v || cmd_ready[g]);
             assign cmd_valid[g] = v;
             assign cmd_addr[g*AW +: AW] = {c[AW-BB-1:BANK_LSB], g[BB-1:0], c[BANK_LSB-1:0]};
-            assign back_tag[g*7 +: 7] = tq[t_h[2:0]];
+            assign back_tag[g*7 +: 7] = tq[t_h[4:0]];
             always @(posedge clk) begin
                 if (d_req && ubank == g)
-                    q[q_t[2:0]] <= {d_id, d_sub, unit[AW-1:BANK_LSB+BB], unit[BANK_LSB-1:0]};
-                if (pop) c <= q[q_h[2:0]];
-                if (issue[g]) tq[t_t[2:0]] <= c[6+AW-BB -: 7];
+                    q[q_t[4:0]] <= {d_id, d_sub, unit[AW-1:BANK_LSB+BB], unit[BANK_LSB-1:0]};
+                if (pop) c <= q[q_h[4:0]];
+                if (issue[g]) tq[t_t[4:0]] <= c[6+AW-BB -: 7];
                 if (rst) begin
                     q_h <= 0; q_t <= 0; t_h <= 0; t_t <= 0; v <= 1'b0;
                 end else begin

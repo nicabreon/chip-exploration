@@ -427,6 +427,6 @@ Waktu S1 sudah termasuk menyerahkan tabel dari cache ke DRAM, rata-rata 0,5 ms
    yang hilang.
 3. Cache kecil untuk walker (baris populer).
 4. S1 untuk chase: penata ulang di sisi memori. Untuk embed: walker +
-   penjumlah.
+   penjumlah (selesai di papan, `docs/papan-rocket.md`; belum di simulasi ini).
 5. Uji kepekaan: latensi 50, 100, 150 ns, MSHR dan jumlah slot AMAC, ukuran
    data, dan kecondongan kunci.

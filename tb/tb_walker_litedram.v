@@ -5,7 +5,8 @@
 // outstanding, each value checked against the table; then the meter. Then
 // batches of several lengths through the AXI port, with a memory model that
 // answers the two query arrays in any order, beat by beat, with random
-// stalls; every value and the words around the value array are checked. Last,
+// stalls; every value and the words around the value array are checked. Then
+// row sums, one by one and as batches, and GETs again after them. Last,
 // walk_clean's registers, its reads beside a batch, and the watched port (the
 // module itself is tested in tb_walk_clean.v).
 // Prints "PASS walker_litedram ..." or "FAIL ...".
@@ -198,9 +199,9 @@ module tb_walker_litedram;
     reg [31:0] mem [0:16383];
     // each bank serves its port in order; a new row costs more; the banks work
     // at the same time but only one answers in a cycle
-    reg [24:0] pend_a [0:63];                   // 8 for each bank
+    reg [24:0] pend_a [0:255];                  // 32 for each bank
     integer    ph [0:7], pt [0:7], free [0:7];  // free: when the bank can start the next
-    integer    done_at [0:63];
+    integer    done_at [0:255];
     reg [14:0] row [0:7];
     integer    now = 0, max_fly = 0, fly = 0, max_banks = 0, nb, i, c, x, pick;
     reg [24:0] ca;
@@ -220,8 +221,8 @@ module tb_walker_litedram;
             if (cmd_valid[c] && cmd_ready[c]) begin
                 ca = cmd_addr[c*25 +: 25];
                 if (ca[9:7] != c) begin $display("FAIL address %h at the port of bank %0d", ca, c); $finish; end
-                if (pt[c] - ph[c] == 8) begin $display("FAIL more than 8 reads in bank %0d", c); $finish; end
-                x = c * 8 + pt[c] % 8;
+                if (pt[c] - ph[c] == 32) begin $display("FAIL more than 32 reads in bank %0d", c); $finish; end
+                x = c * 32 + pt[c] % 32;
                 pend_a[x] = ca;
                 if (free[c] < now) free[c] = now;
                 free[c] = free[c] + (ca[24:10] == row[c] ? 2 : 7);
@@ -237,10 +238,10 @@ module tb_walker_litedram;
         pick = rnd(0) & 7;
         for (c = 0; c < 8; c = c + 1) begin
             x = (pick + c) & 7;
-            if (rdata_valid_n == 0 && ph[x] != pt[x] && done_at[x * 8 + ph[x] % 8] <= now) begin
+            if (rdata_valid_n == 0 && ph[x] != pt[x] && done_at[x * 32 + ph[x] % 32] <= now) begin
                 rdata_valid_n = 1;
                 rdata_valid <= 8'd1 << x;
-                ca = pend_a[x * 8 + ph[x] % 8];
+                ca = pend_a[x * 32 + ph[x] % 32];
                 rdata_data <= {mem[ca * 4 + 3], mem[ca * 4 + 2], mem[ca * 4 + 1], mem[ca * 4]};
                 ph[x] = ph[x] + 1;
                 fly = fly - 1;
@@ -270,10 +271,10 @@ module tb_walker_litedram;
 
     // ------------------------------------------------ table and queries
     reg [31:0] key [0:NK-1], val [0:NK-1], qk [0:NQ-1], qb [0:NQ-1], qv [0:NQ-1];
-    integer k, q, b, issued, got, bad, probes_sw, p, n400, s400;
+    integer k, q, b, issued, got, bad, probes_sw, p, n400, s400, rcyc, rsum;
     reg [31:0] tag, v, cyc, sum;
     initial begin
-        for (i = 0; i < 16384; i = i + 1) mem[i] = 0;
+        for (i = 0; i < 16384; i = i + 1) mem[i] = i < BUCK + NB ? 0 : (i + 1) * 32'h9e3779b1;    // junk outside the table
         for (k = 0; k < NK; k = k + 1) begin
             key[k] = rnd(0) | 1;
             val[k] = rnd(0);
@@ -343,6 +344,43 @@ module tb_walker_litedram;
         batch(1024, 11);
         batch(400, 0);
         n400 = cyc; s400 = sum;
+        // row sums: 1024 rows of 16 words over the whole memory, then rows of one bank
+        wb_write(8'h04, BASE);
+        wb_write(8'h08, 6 | (1 << 20));
+        for (k = 0; k < 2; k = k + 1) begin
+            for (q = 0; q < NQ; q = q + 1) begin
+                qb[q] = k == 0 ? rnd(0) % 1024 : (rnd(0) % 4) * 256 + rnd(0) % 32;
+                qk[q] = rnd(0);
+                qv[q] = 0;
+                for (i = 0; i < 16; i = i + 1) qv[q] = qv[q] + mem[qb[q] * 16 + i];
+            end
+            max_fly = 0;
+            for (q = 1; q <= 20; q = q + 1) batch(q, q * 41);
+            batch(400, 0);
+            if (k == 0) begin rcyc = cyc; rsum = sum; end
+        end
+        for (q = 0; q < 16; q = q + 1) wb_write(8'h14, qb[q]);
+        wb_read(8'h20); tag = rd;
+        for (q = 0; q < 16; q = q + 1) begin
+            wb_read(8'h20);
+            wb_read(8'h24);                         // the tag was read just before
+        end
+        wb_write(8'h14, qb[9]);
+        wb_read(8'h24);
+        if (rd !== qv[9]) begin $display("FAIL row sum by itself: got %h want %h", rd, qv[9]); bad = bad + 1; end
+        if (bad == 0) $display("PASS row sums: 42 batches of 1 to 400 rows; 400 rows in %0d cycles, average reads in flight %0d.%02d, at most %0d",
+                               rcyc, rsum / rcyc, (rsum % rcyc) * 100 / rcyc, max_fly);
+        // and GETs again
+        for (q = 0; q < NQ; q = q + 1) begin
+            qk[q] = key[rnd(0) % NK]; qb[q] = qk[q] % NB; qv[q] = 0;
+            p = mem[BUCK + qb[q]];
+            while (p != 0)
+                if (mem[NODE + (p - 1) * 8] == qk[q]) begin qv[q] = mem[NODE + (p - 1) * 8 + 1]; p = 0; end
+                else p = mem[NODE + (p - 1) * 8 + 2];
+        end
+        wb_write(8'h04, BASE + NODE * 4);
+        wb_write(8'h08, 5 | (0 << 8) | (1 << 12) | (2 << 16));
+        batch(200, 0);
         clean(10, 50, 40, 1220, 0);                 // no region yet: every line
         clean(0, 256, 256, 32896, 1);
         wb_write(8'hb0, CB);
@@ -353,11 +391,11 @@ module tb_walker_litedram;
         if (bad == 0) $display("PASS walk_clean's registers: 6 ranges, 3 of them beside a batch");
         cyc = n400; sum = s400;
         if (bad == 0)
-            $display("PASS walk_batch: 43 batches of 1 to 1024 GETs; 400 GETs in %0d cycles, average in flight %0d.%02d (meter)",
+            $display("PASS walk_batch: 44 batches of 1 to 1024 GETs; 400 GETs in %0d cycles, average in flight %0d.%02d (meter)",
                      cyc, sum / cyc, (sum % cyc) * 100 / cyc);
         else
             $display("FAIL walker_litedram: %0d errors", bad);
         $finish;
     end
-    initial begin #4000000; $display("FAIL timeout"); $finish; end
+    initial begin #3000000; $display("FAIL timeout"); $finish; end
 endmodule

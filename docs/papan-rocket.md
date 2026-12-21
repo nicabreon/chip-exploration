@@ -13,7 +13,9 @@ dibangun ke walker lalu mengerjakan 2.048 GET makan rata-rata 1,76 ms, lawan
 dengan checksum yang sama. Tanpa ongkos serah-terima, bagian GET-nya 1,25 ms
 (7,1×). Di samping inti *out-of-order* (NaxRiscv) keunggulannya sama: 5,4–5,7×.
 Walker kalah kalau tabel berubah lebih sering dari sekitar sekali per 64–128
-GET. Itu berlaku untuk tabel sampai 8,5 MiB, yang terbesar yang diuji.
+GET. Itu berlaku untuk tabel sampai 8,5 MiB, yang terbesar yang diuji. Untuk
+pekerjaan lain: menelusuri rantai panjang 2,7–10,1×, menjumlah baris embedding
+1,6–4,5×.
 
 **Koreksi.** Versi pertama halaman ini memakai bitstream yang mode borongannya
 salah menjawab sekitar satu dari 1,4 juta GET. Penyebab dan perbaikannya ada di
@@ -145,8 +147,10 @@ bandingkan rata-rata banyak uji, jangan satu uji pendek.
 | + satu port DRAM per bank | 42.925 | 0,34 ns |
 | + serah-terima tabel, perbaikan GET yang salah | 43.424 | 0,47 ns |
 | + daerah pengamatan 16 MiB | 43.550 | 0,19 ns |
+| + penjumlah baris | 43.925 | 0,33 ns |
 
-- `walker_litedram` seluruhnya 4.185 LUT, 9,6% dari desain: walker 1.046,
+- `walker_litedram` sebelum ada penjumlah baris 4.185 LUT, 9,6% dari desain (sesudahnya
+  4.587): walker 1.046,
   borongan 731, serah-terima 564, sisanya jembatan DRAM, register, dan meteran.
   Rocket sendiri 35.288. Dengan NaxRiscv: 36.603 LUT, sisa waktu 1,20 ns.
 - Pada build borongan, jalur terpanjang ada di pembagi bilangan pecahan
@@ -273,6 +277,62 @@ daerah 16 MiB):
 Tabel lengkapnya: `tools/sweep-table.py`, dari `results/board-sweep.txt` (2 MiB,
 termasuk NaxRiscv dengan 8 miss) atau `results/board-sweep-16m.txt`.
 
+## Beban kerja lain: embedding dan rantai panjang
+
+Hashget hanya satu jenis pekerjaan. `bench/sweep.c` sekarang juga menguji dua yang
+lain, dengan cara yang sama: 12 ulangan per titik, lawan perangkat lunak tercepat di
+inti yang sama. Hasil mentahnya di `results/board-sweep-more.txt`.
+
+**Embedding** (grup `e` dan `f`): menjumlah 16 angka dari satu baris tabel, 2.048
+baris acak per borongan. Walker yang lama tidak bisa mengerjakannya, karena ia hanya
+mengambil satu nilai. Sekarang ia punya mode penjumlah baris (`SUM = 1` di
+`rtl/ref/walker.v`), dengan ongkos sekitar 370 LUT. Percepatan ditulis tanpa / dengan
+serah-terima:
+
+| Tabel, baris merata | Rocket: perangkat lunak → walker | | NaxRiscv | |
+| --- | --- | --- | --- | --- |
+| 16 KiB | 1,49 → 0,52 us | 2,9× / 2,6× | 0,96 → 0,32 us | 3,0× / 2,3× |
+| 256 KiB | 1,61 → 0,53 us | 3,0× / 2,6× | 1,78 → 0,32 us | 5,5× / 4,1× |
+| 1 MiB | 1,54 → 0,48 us | 3,2× / 2,7× | 1,86 → 0,28 us | 6,5× / 4,5× |
+| 4 MiB | 1,62 → 0,48 us | 3,4× / 2,5× | 1,86 → 0,31 us | 6,1× / 3,5× |
+| 8 MiB | 1,85 → 0,51 us | 3,6× / 2,5× | 1,83 → 0,34 us | 5,4× / 3,0× |
+
+**Rantai** (grup `l` dan `m`): 65.536 simpul 64 byte berurutan acak, dipotong menjadi
+beberapa rantai; tiap rantai ditelusuri sampai simpul terakhir. Waktu per simpul,
+percepatan dengan serah-terima:
+
+| Rantai sekaligus | Rocket: perangkat lunak → walker | | NaxRiscv | |
+| --- | --- | --- | --- | --- |
+| 1 | 1,35 → 0,49 us | 2,7× | 1,47 → 0,49 us | 3,0× |
+| 2 | 0,84 → 0,25 us | 3,3× | 0,75 → 0,25 us | 2,9× |
+| 4 | 0,78 → 0,13 us | 5,7× | 0,76 → 0,13 us | 5,6× |
+| 8 | 0,79 → 0,08 us | 9,8× | 0,77 → 0,08 us | 9,5× |
+| 64 | 0,79 → 0,08 us | 9,7× | 0,77 → 0,08 us | 9,5× |
+| 1.024 | 0,81 → 0,08 us | 9,8× | 0,80 → 0,08 us | 9,5× |
+
+- **Rantai: 2,7–3,3× untuk satu atau dua rantai, 7,8–10,1× mulai 8 rantai.** Dengan
+  satu rantai tidak ada yang bisa dikerjakan bersamaan, jadi 2,7–3,0× itu murni dari
+  jalan yang lebih pendek ke DRAM. Selebihnya dari 8 penelusuran sekaligus.
+- **Embedding: keunggulannya lebih kecil**, 2,1–2,9× di Rocket dan 1,6–4,5× di
+  NaxRiscv dengan serah-terima (tanpa: 2,3–4,1× dan 2,1–6,5×). Alamatnya sudah
+  diketahui sejak awal, jadi prefetch bekerja baik.
+- **Tabel embedding jarang berubah saat dipakai**, jadi angka tanpa serah-terima yang
+  lebih mendekati pemakaian nyata.
+- **Walker punya batas bawah sekitar 0,5 us per operasi di Rocket dan 0,3 us di
+  NaxRiscv**, entah pekerjaannya satu baris embedding atau rantai 1,4–4,6 simpul. Di
+  simulasi, dengan memori AXI tiruan yang lebih cepat, satu baris butuh 5 siklus; di
+  papan 14–28 siklus. Jadi untuk pekerjaan sependek ini bukan DRAM yang membatasi.
+  Dugaannya pengambilan pertanyaan dan penulisan jawaban lewat port koheren CPU; ini
+  belum diukur tersendiri.
+- **Perangkat lunak pembandingnya diperkuat.** `mix` adalah AMAC dengan lebih sedikit
+  pemeriksaan per simpul. Untuk rantai ia yang tercepat, kecuali untuk satu rantai.
+  Untuk hashget ia menang di Rocket pada tabel besar dan rantai panjang, dan di
+  NaxRiscv hanya pada rantai panjang. Akibatnya rentang hashget di bagian sebelumnya
+  sedikit turun: **1,9–11,3×**, bukan 2,0–12,8×. Untuk tabel 544 KiB, ukuran yang
+  dipakai di tabel "Hasil", ia tidak mengubah apa-apa.
+- **Pemeriksaannya:** 130 titik, semua checksum sama dengan PC; 171,7 juta GET tanpa
+  yang salah, 2.800 serah-terima tanpa nilai basi.
+
 ## GET yang salah
 
 Bitstream borongan yang pertama menjawab "tidak ada" untuk 64 dari 88,8 juta
@@ -304,7 +364,8 @@ sekitar 6.000 GET borongan.
 - **Kedua inti yang diuji kecil dan tanpa L2.** Inti *out-of-order* yang jauh
   lebih besar bisa mengerjakan beberapa GET sekaligus, jadi keunggulan walker
   bisa mengecil.
-- **Satu jenis beban kerja:** pencarian tabel hash, semua kuncinya ada.
+- **Tiga jenis beban kerja**, semuanya buatan sendiri: tabel hash (semua kuncinya
+  ada), rantai, dan baris embedding.
 - **50 MHz.** Yang berarti perbandingannya, bukan milidetiknya. Di clock tinggi,
   DRAM lebih jauh dalam hitungan siklus dan perbandingannya bisa berubah.
 
@@ -340,7 +401,7 @@ Yang diperlukan di luar repositori ini:
 
 | Langkah | Perintah | Waktu |
 | --- | --- | --- |
-| Simulasi walker papan, termasuk 22 kesalahan sengaja | `tools/test-walker-board.py` | setengah menit |
+| Simulasi walker papan, termasuk 29 kesalahan sengaja | `tools/test-walker-board.py` | 2 menit |
 | Bitstream | `tools/rocket-soc.sh` | ±14 menit |
 | Bitstream NaxRiscv | `CPU=naxriscv SOC=nax tools/rocket-soc.sh`; 8 miss: `SOC=nax8` dan `CPU_ARGS="--scala-file gen.scala --scala-file $PWD/fpga/rocket/nax-refill8.scala"` | ±10 menit |
 | Simulasi NaxRiscv dengan port DMA-nya | `SOC=nax tools/test-nax-dma.sh` | setengah menit |
@@ -349,6 +410,7 @@ Yang diperlukan di luar repositori ini:
 | Sama, dengan NaxRiscv | tambah `-Images images-nax`, `-Bit board-nax.bit` | ±2,5 menit |
 | Kirim program kecil ke Linux yang sedang jalan | `python board-send.py COM3 1000000 console.log -f FILE -c 'PERINTAH'` | beberapa detik |
 | Sapuan ukuran, rantai, borongan (di papan) | `echo 16 > /proc/sys/vm/nr_hugepages; /root/bench/sweep 12` | 1 menit |
+| Embedding dan rantai (di papan) | `/root/bench/sweep 12 ef`, `/root/bench/sweep 12 lm` | 2 menit |
 | Uji lama di papan | `/root/bench/walkstress 15`, `/root/bench/cleandiag 700 hp` | 1–2 menit |
 
 Langkah-langkah ini sudah dicoba dari awal sampai akhir pada 21 Desember 2026,

@@ -6,6 +6,9 @@
 //   plain           one GET after the other
 //   pf2 pf4 pf8     the prefetching loop of hashget.c, 2, 4 or 8 GETs ahead
 //   amac            8 GETs interleaved (AMAC)
+//   mix8            the same with less to do for each node: a slot always holds
+//                   a node, the bucket is prefetched and read before
+//                   (added 2026-12-21; not in the first two result files)
 //   walk            the walker's batch command (rtl/board/walk_batch.v)
 //   hand            handing the table to the walker first (walk_clean.v)
 // Each repetition builds the table again with other values, hands it over,
@@ -15,6 +18,14 @@
 // Usage: sweep [repetitions, default 12] [groups, default skcb]
 //   s table size, skewed keys    k table size, uniform keys
 //   c chain length               b GETs in a batch
+// and two other kinds of work, only if named:
+//   e f  embedding lookups as in bench/embed.c: a "GET" is the sum of the 16
+//        words of one 64-byte row; table size, uniform (e) or skewed (f) rows.
+//        Needs a walker that sums rows (rtl/ref/walker.v, SUM = 1). Software:
+//        plain and prefetching 1, 2, 4 or 8 rows ahead (pf1 ...)
+//   l m  lists as in bench/chase.c: 16384 (l) or 65536 (m) nodes of 64 bytes in
+//        random order, cut into 1 to 1024 lists; a GET walks one list to its
+//        last node. Software: plain, amac, and mix with 4, 8 or 16 slots
 // Prints for each point
 //   SW group dist nodes buckets gets table_bytes probes checksum
 // (nodes compared and checksum of the first repetition) and then one line
@@ -33,7 +44,7 @@
 #define HP (2u << 20)
 #define PAGES 5u                       // 10 MiB at most
 #define QMAX 2048u
-#define G 8u
+#define GMAX 16u
 static uint32_t rng;
 static uint32_t xs(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 static inline uint32_t rotl(uint32_t x, int k) { return (x << k) | (x >> ((32 - k) & 31)); }
@@ -44,9 +55,10 @@ static uint32_t keyof(uint32_t k) { return ha(k + 0x9e3779b9u); }
 static uint32_t *mem;                  // the table, then qkey, qb, qval at the end
 static uint32_t npages, bad;
 static uint32_t *bucket, *node, *qkey, *qb, *qval;
-#define KEY(n) node[((n) << 3) + 0]
-#define VAL(n) node[((n) << 3) + 1]
-#define NEXT(n) node[((n) << 3) + 2]
+static uint32_t sh;                    // log2(words of a node)
+#define KEY(n) node[((n) << sh) + 0]
+#define VAL(n) node[((n) << sh) + 1]
+#define NEXT(n) node[((n) << sh) + 2]
 
 #ifdef HOST
 #define PF(p) ((void)(p))
@@ -130,8 +142,62 @@ static void queries(int skew) {
     }
 }
 
+// ---- embedding rows
+static void build_rows(uint32_t rep) {
+    rng = 0x12345678u + rep * 0x01000193u;
+    for (uint32_t i = 0; i < K * 16; i++) node[i] = xs();
+}
+static void row_queries(int skew) {
+    rng = 0x2545f491u;
+    for (uint32_t q = 0; q < Q; q++) {
+        uint32_t r = xs() & (K - 1);
+        if (skew) r = ha(r >> (xs() & 15)) & (K - 1);      // popular rows lie anywhere
+        qkey[q] = 0;
+        qb[q] = r;
+    }
+}
+// ---- lists: B of them, K / B nodes each
+static void build_lists(uint32_t rep) {
+    static uint32_t perm[65536];
+    rng = 0x12345678u + rep * 0x01000193u;
+    for (uint32_t i = 0; i < K; i++) perm[i] = i;
+    for (uint32_t i = K - 1; i > 0; i--) {
+        uint32_t j = (uint32_t)((uint64_t)xs() * (i + 1) >> 32), t = perm[i];
+        perm[i] = perm[j];
+        perm[j] = t;
+    }
+    uint32_t len = K / B;
+    for (uint32_t i = 0; i < K; i++) {
+        uint32_t n = perm[i];
+        KEY(n) = keyof(n);
+        VAL(n) = xs();
+        NEXT(n) = i % len == len - 1 ? 0 : perm[i + 1] + 1;
+    }
+    for (uint32_t b = 0; b < B; b++) {
+        bucket[b] = perm[b * len] + 1;
+        qkey[b] = keyof(perm[b * len + len - 1]);
+        qb[b] = b;
+    }
+}
+
 static uint32_t probes;
-static inline __attribute__((always_inline)) uint32_t loop(uint32_t dist) {
+static inline __attribute__((always_inline)) uint32_t sums(uint32_t dist) {
+    const uint32_t *const nd = node, *const qu = qb, n = Q;
+    uint32_t acc = 0;
+    for (uint32_t q = 0; q < n; q++) {
+        if (dist && q + dist < n) PF(&nd[qu[q + dist] << 4]);
+        const uint32_t *x = &nd[qu[q] << 4];
+        acc += rotl(x[0] + x[1] + x[2] + x[3] + x[4] + x[5] + x[6] + x[7] + x[8] + x[9] + x[10] + x[11] + x[12] + x[13] + x[14] + x[15], q & 31);
+    }
+    probes = 0;
+    return acc;
+}
+static __attribute__((noinline)) uint32_t sum0(void) { return sums(0); }
+static __attribute__((noinline)) uint32_t sum1(void) { return sums(1); }
+static __attribute__((noinline)) uint32_t sum2(void) { return sums(2); }
+static __attribute__((noinline)) uint32_t sum4(void) { return sums(4); }
+static __attribute__((noinline)) uint32_t sum8(void) { return sums(8); }
+static inline __attribute__((always_inline)) uint32_t loop(uint32_t dist, uint32_t s) {
     uint32_t acc = 0, pr = 0;
     const uint32_t *const bk = bucket, *const nd = node, *const qk = qkey, *const qu = qb, n = Q;
     for (uint32_t q = 0; q < n; q++) {
@@ -139,12 +205,12 @@ static inline __attribute__((always_inline)) uint32_t loop(uint32_t dist) {
             if (q + 2 * dist < n) PF(&bk[qu[q + 2 * dist]]);
             if (q + dist < n) {
                 uint32_t h = *(const volatile uint32_t *)&bk[qu[q + dist]];
-                if (h) PF(&nd[(h - 1) << 3]);
+                if (h) PF(&nd[(h - 1) << s]);
             }
         }
         uint32_t key = qk[q], p = bk[qu[q]];
         while (p) {
-            const uint32_t *x = &nd[(p - 1) << 3];
+            const uint32_t *x = &nd[(p - 1) << s];
             pr++;
             if (x[0] == key) { acc += rotl(x[1], q & 31); break; }
             p = x[2];
@@ -153,13 +219,14 @@ static inline __attribute__((always_inline)) uint32_t loop(uint32_t dist) {
     probes = pr;
     return acc ^ pr;
 }
-static __attribute__((noinline)) uint32_t plain(void) { return loop(0); }
-static __attribute__((noinline)) uint32_t pf2(void) { return loop(2); }
-static __attribute__((noinline)) uint32_t pf4(void) { return loop(4); }
-static __attribute__((noinline)) uint32_t pf8(void) { return loop(8); }
-static __attribute__((noinline)) uint32_t amac(void) {
+static __attribute__((noinline)) uint32_t plain(void) { return loop(0, 3); }
+static __attribute__((noinline)) uint32_t pf2(void) { return loop(2, 3); }
+static __attribute__((noinline)) uint32_t pf4(void) { return loop(4, 3); }
+static __attribute__((noinline)) uint32_t pf8(void) { return loop(8, 3); }
+static __attribute__((noinline)) uint32_t list(void) { return loop(0, 4); }
+static inline __attribute__((always_inline)) uint32_t slots(uint32_t G, uint32_t nsh) {
     const uint32_t *const bk = bucket, *const nd = node, *const qk = qkey, *const qu = qb, n = Q;
-    uint32_t st[G], sk[G], sp[G], sq[G], next = 0, finished = 0, acc = 0, pr = 0;
+    uint32_t st[GMAX], sk[GMAX], sp[GMAX], sq[GMAX], next = 0, finished = 0, acc = 0, pr = 0;
     for (uint32_t g = 0; g < G; g++) {
         st[g] = 0;
         if (next < n) { sq[g] = next; sk[g] = qk[next]; sp[g] = qu[next]; PF(&bk[sp[g]]); st[g] = 1; next++; }
@@ -169,11 +236,11 @@ static __attribute__((noinline)) uint32_t amac(void) {
         if (s == 0) continue;
         if (s == 1) p = bk[sp[g]];
         else {
-            const uint32_t *x = &nd[sp[g] << 3];
+            const uint32_t *x = &nd[sp[g] << nsh];
             pr++;
             if (x[0] == sk[g]) { acc += rotl(x[1], sq[g] & 31); p = 0; } else p = x[2];
         }
-        if (p) { sp[g] = p - 1; PF(&nd[(p - 1) << 3]); st[g] = 2; continue; }
+        if (p) { sp[g] = p - 1; PF(&nd[(p - 1) << nsh]); st[g] = 2; continue; }
         finished++;
         st[g] = 0;
         if (next < n) { sq[g] = next; sk[g] = qk[next]; sp[g] = qu[next]; PF(&bk[sp[g]]); st[g] = 1; next++; }
@@ -181,8 +248,49 @@ static __attribute__((noinline)) uint32_t amac(void) {
     probes = pr;
     return acc ^ pr;
 }
+static __attribute__((noinline)) uint32_t amac(void) { return slots(8, 3); }
+static __attribute__((noinline)) uint32_t list8(void) { return slots(8, 4); }
+static inline __attribute__((always_inline)) uint32_t mix(uint32_t G, uint32_t nsh) {
+    const uint32_t *const bk = bucket, *const nd = node, *const qk = qkey, *const qu = qb, n = Q;
+    const uint32_t *x[GMAX], *y;       // a slot: its node, key and number
+    uint32_t k[GMAX], id[GMAX], next = 0, live = 0, acc = 0, pr = 0, p, q;
+// the next GET whose bucket is not empty goes into slot s; 0 if there is none
+#define FILL(s) ({                                                          \
+        uint32_t ok = 0;                                                    \
+        while (next < n && !ok) {                                           \
+            q = next++;                                                     \
+            p = bk[qu[q]];                                                  \
+            if (q + G < n) PF(&bk[qu[q + G]]);                              \
+            if (p) {                                                        \
+                y = &nd[(p - 1) << nsh];                                    \
+                PF(y);                                                      \
+                x[s] = y; k[s] = qk[q]; id[s] = q; ok = 1;                  \
+            }                                                               \
+        }                                                                   \
+        ok; })
+    for (q = 0; q < G && q < n; q++) PF(&bk[qu[q]]);
+    while (live < G && FILL(live)) live++;
+    while (live) for (uint32_t g = 0; g < live;) {
+        y = x[g];
+        p = y[2];
+        pr++;
+        if (y[0] == k[g]) { acc += rotl(y[1], id[g] & 31); p = 0; }
+        if (p) {
+            y = &nd[(p - 1) << nsh];
+            PF(y);
+            x[g++] = y;
+        } else if (FILL(g)) g++;
+        else { live--; x[g] = x[live]; k[g] = k[live]; id[g] = id[live]; }     // one slot less
+    }
+    probes = pr;
+    return acc ^ pr;
+}
+static __attribute__((noinline)) uint32_t mix8(void) { return mix(8, 3); }
+static __attribute__((noinline)) uint32_t lmix4(void) { return mix(4, 4); }
+static __attribute__((noinline)) uint32_t lmix8(void) { return mix(8, 4); }
+static __attribute__((noinline)) uint32_t lmix16(void) { return mix(16, 4); }
 #ifndef HOST
-static uint32_t table_bytes;
+static uint32_t table_bytes, rows;
 static uint32_t hand(void) {
     __asm__ volatile("fence" ::: "memory");
     *(volatile uint64_t *)&w[0xa0 / 4] = (uint64_t)((table_bytes + 63) / 64) << 32 | pa;
@@ -193,7 +301,7 @@ static uint32_t walk(void) {
     uint32_t acc = 0, p0 = w[0x28 / 4];
     w[0] = WADDR(bucket);
     w[1] = WADDR(node);
-    w[2] = 5u | (0u << 8) | (1u << 12) | (2u << 16);
+    w[2] = (sh + 2) | (0u << 8) | (1u << 12) | (2u << 16) | rows << 20;
     __asm__ volatile("fence" ::: "memory");
     *(volatile uint64_t *)&w[0x80 / 4] = (uint64_t)WADDR(qb) << 32 | WADDR(qkey);
     *(volatile uint64_t *)&w[0x88 / 4] = (uint64_t)Q << 32 | WADDR(qval);
@@ -207,18 +315,27 @@ static uint32_t walk(void) {
 }
 #endif
 
-static const struct { const char *name; uint32_t (*f)(void); } M[] = {
+struct method { const char *name; uint32_t (*f)(void); };
 #ifndef HOST
-    {"hand", hand}, {"walk", walk},
+#define WALKER {"hand", hand}, {"walk", walk},
+#else
+#define WALKER
 #endif
-    {"plain", plain}, {"pf2", pf2}, {"pf4", pf4}, {"pf8", pf8}, {"amac", amac}};
-#define NM (sizeof M / sizeof M[0])
+static const struct method GETS[] = {WALKER {"plain", plain}, {"pf2", pf2}, {"pf4", pf4}, {"pf8", pf8}, {"amac", amac}, {"mix8", mix8}},
+    ROWS[] = {WALKER {"plain", sum0}, {"pf1", sum1}, {"pf2", sum2}, {"pf4", sum4}, {"pf8", sum8}},
+    LISTS[] = {WALKER {"plain", list}, {"amac", list8}, {"mix4", lmix4}, {"mix8", lmix8}, {"mix16", lmix16}};
+#define WM (sizeof GETS / sizeof GETS[0] - 6)      // the walker's methods, which come first
+#define NMAX (sizeof GETS / sizeof GETS[0])
 #define RMAX 64
-static long long ns[NM][RMAX];
+static long long ns[NMAX][RMAX];
 
 static void point(char group, int skew, uint32_t k, uint32_t b, uint32_t q, uint32_t reps) {
+    int emb = strchr("ef", group) != 0, lst = strchr("lm", group) != 0;
+    const struct method *M = emb ? ROWS : lst ? LISTS : GETS;
+    uint32_t NS = emb || lst ? 5 : 6, NM = WM + NS;
     K = k; B = b; Q = q;
-    uint32_t nodes_at = (B * 4 + 63) & ~63u, bytes = nodes_at + K * 32;
+    sh = emb || lst ? 4 : 3;
+    uint32_t nodes_at = (B * 4 + 63) & ~63u, bytes = nodes_at + (K << (sh + 2));
     if (bytes + 3 * QMAX * 4 > npages * HP) { printf("SX %c %u %u %u\n", group, k, b, q); return; }
     bucket = mem;
     node = mem + nodes_at / 4;
@@ -227,24 +344,25 @@ static void point(char group, int skew, uint32_t k, uint32_t b, uint32_t q, uint
     qval = qb + QMAX;
 #ifndef HOST
     table_bytes = bytes;
+    rows = emb;
 #endif
-    queries(skew);
+    if (emb) row_queries(skew); else if (!lst) queries(skew);
     uint32_t c0 = 0, p0 = 0;
     for (uint32_t r = 0; r < reps; r++) {
-        build(r);
-        uint32_t c[NM];
+        if (emb) build_rows(r); else if (lst) build_lists(r); else build(r);
+        uint32_t c[NMAX];
         for (uint32_t m = 0; m < NM; m++) {
             // the software methods take turns at being first
             uint32_t i = m;
-            if (m + 5 >= NM) i = NM - 5 + (m - (NM - 5) + r) % 5;
+            if (m >= WM) i = WM + (m - WM + r) % NS;
             long long t = now();
             c[i] = M[i].f();
             ns[i][r] = now() - t;
         }
         if (r == 0) { c0 = c[NM - 1]; p0 = probes; }
-        for (uint32_t m = NM > 5; m < NM; m++) if (c[m] != c[NM - 1]) {
+        for (uint32_t m = WM > 0; m < NM; m++) if (c[m] != c[NM - 1]) {
             bad++;
-            printf("SB %s repetition %u: %08x, amac %08x\n", M[m].name, r, c[m], c[NM - 1]);
+            printf("SB %s repetition %u: %08x, %s %08x\n", M[m].name, r, c[m], M[NM - 1].name, c[NM - 1]);
         }
     }
     printf("SW %c %s %u %u %u %u %u %08x\n", group, skew ? "skewed" : "uniform", K, B, Q, bytes, p0, c0);
@@ -265,7 +383,11 @@ int main(int argc, char **argv) {
     uint32_t reps = argc > 1 ? (uint32_t)atoi(argv[1]) : 12;
     if (reps < 1 || reps > RMAX) return 2;
 #endif
+#ifdef HOST
+    const char *groups = argc > 2 ? argv[2] : "skcbeflm";
+#else
     const char *groups = argc > 2 ? argv[2] : "skcb";
+#endif
     map();
     static const uint32_t size[] = {128, 512, 2048, 8192, 16384, 32768, 65536, 131072, 262144};
     for (int skew = 1; skew >= 0; skew--) if (strchr(groups, skew ? 's' : 'k'))
@@ -275,6 +397,10 @@ int main(int argc, char **argv) {
         for (uint32_t b = 32768; b >= 512; b /= 2) point('c', 1, 16384, b, QMAX, reps);
     if (strchr(groups, 'b'))
         for (uint32_t q = 16; q <= QMAX; q *= 2) point('b', 1, 16384, 8192, q, reps);
+    for (int skew = 0; skew < 2; skew++) if (strchr(groups, skew ? 'f' : 'e'))
+        for (uint32_t k = 256; k <= 131072; k *= k < 4096 ? 4 : 2) point(skew ? 'f' : 'e', skew, k, 0, QMAX, reps);
+    for (int big = 0; big < 2; big++) if (strchr(groups, big ? 'm' : 'l'))
+        for (uint32_t b = 1; b <= 1024; b *= b < 16 ? 2 : 4) point(big ? 'm' : 'l', 0, big ? 65536 : 16384, b, b, reps);
     printf("SE %u wrong\n", bad);
     return bad != 0;
 }

@@ -24,6 +24,14 @@
 // the core's clock stops meanwhile. The core keeps at most QD GETs
 // outstanding (written and not yet removed), so no queue overflows.
 //
+// With SUM = 1 (the board; 0 elsewhere) bit 20 of the shape selects row sums
+// instead of walks, for embedding tables: a "GET" is then a row number r in
+// 0x14 (the key is ignored) and its value the sum of the 16 words of the
+// 64-byte row at node 0 + 64 r. The row is read as four requests, d_sub 0 to 3,
+// and each answer must carry only the 16-byte part asked for, the rest of
+// d_rdata being 0; so this mode needs a narrow DRAM port. The shape may change
+// only while no GET is outstanding.
+//
 // DRAM side: one line read per request (d_req for a cycle), ids {1, context};
 // data come back with their id (d_rvalid, d_rid), at most one line a cycle.
 // d_sub tells which 16-byte part of the line holds the word asked for, so a
@@ -33,7 +41,8 @@ module walker #(
     parameter C = 8,               // GETs walked at once
     parameter CW = 3,              // log2(C), at most 4
     parameter QD = 16,             // request and result queue depth
-    parameter QW = 4               // log2(QD)
+    parameter QW = 4,              // log2(QD)
+    parameter SUM = 0              // 1: can also sum rows
 ) (
     input  wire         clk,
     input  wire         rst,
@@ -58,6 +67,8 @@ module walker #(
     reg [4:0]  cfg_shift;
     reg [3:0]  key_w, val_w, next_w;
     reg [31:0] next_key;
+    reg        cfg_sum;
+    wire       sum = SUM != 0 && cfg_sum;
 
     // ------------------------------------------------ queues
     reg [31:0]  rq_key [0:QD-1];
@@ -105,10 +116,21 @@ module walker #(
     wire          r_follow = r_mine && !r_done;
     wire [31:0]   r_naddr = cfg_node + ((r_link - 32'd1) << cfg_shift);
 
-    // a new GET starts when no line arrived this cycle (one DRAM request a cycle)
-    wire          start = !r_mine && c_free_any && !rq_empty;
+    // row sums: parts of a row arrive in any order
+    reg [31:0]    cacc [0:C-1];
+    reg [1:0]     cparts [0:C-1];  // parts that have arrived
+    wire [127:0]  r_part = d_rdata[127:0] | d_rdata[255:128] | d_rdata[383:256] | d_rdata[511:384];
+    wire [31:0]   r_acc = (cparts[rc] == 2'd0 ? 32'd0 : cacc[rc])
+                        + ((r_part[31:0] + r_part[63:32]) + (r_part[95:64] + r_part[127:96]));
+    reg           more;            // parts 1 to 3 of a row are being asked for
+    reg [1:0]     m_sub;
+    always @(posedge clk) if (sum && r_mine) cacc[rc] <= r_acc;
+
+    // a new GET starts when no line arrived this cycle (one DRAM request a cycle);
+    // a row when the one before has been asked for
+    wire          start = c_free_any && !rq_empty && (sum ? !more : !r_mine);
     wire [QW-1:0] rq_hi = rq_h[QW-1:0];
-    wire [31:0]   s_addr = cfg_bucket + (rq_b[rq_hi] << 2);
+    wire [31:0]   s_addr = sum ? cfg_node + (rq_b[rq_hi] << 6) : cfg_bucket + (rq_b[rq_hi] << 2);
 
     // ------------------------------------------------ registers
     reg        rd_pend;
@@ -139,6 +161,8 @@ module walker #(
             probes <= 32'd0;
             rd_pend <= 1'b0;
             d_req <= 1'b0;
+            more <= 1'b0;
+            cfg_sum <= 1'b0;
         end else begin
             d_req <= 1'b0;
             // registers written by the core
@@ -151,6 +175,7 @@ module walker #(
                     key_w <= mm_wdata[11:8];
                     val_w <= mm_wdata[15:12];
                     next_w <= mm_wdata[19:16];
+                    cfg_sum <= mm_wdata[20];
                 end
                 8'h10: next_key <= mm_wdata;
                 8'h14: begin
@@ -171,7 +196,15 @@ module walker #(
                 rd_pend <= 1'b0;
             if (rd_take && rd_reg == 8'h24) rs_h <= rs_h + 1'b1;
             // a line for a context
-            if (r_mine) begin
+            if (r_mine && sum) begin
+                cparts[rc] <= cparts[rc] + 2'd1;
+                if (cparts[rc] == 2'd3) begin
+                    cv[rc] <= 1'b0;
+                    rs_val[rs_ti] <= r_acc;
+                    rs_tag[rs_ti] <= ctag[rc];
+                    rs_t <= rs_t + 1'b1;
+                end
+            end else if (r_mine) begin
                 if (r_node) probes <= probes + 32'd1;
                 if (r_done) begin
                     cv[rc] <= 1'b0;
@@ -199,6 +232,16 @@ module walker #(
                 d_addr <= {s_addr[31:6], 6'd0};
                 d_sub <= s_addr[5:4];
                 d_id <= 5'd16 + c_free;
+                cparts[c_free] <= 2'd0;
+                more <= sum;
+                m_sub <= 2'd1;
+            end
+            // the rest of a row: same address and id
+            if (more) begin
+                d_req <= 1'b1;
+                d_sub <= m_sub;
+                m_sub <= m_sub + 2'd1;
+                more <= m_sub != 2'd3;
             end
         end
     end

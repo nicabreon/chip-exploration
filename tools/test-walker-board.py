@@ -2,16 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # Simulates the board's walker (rtl/board/walker_litedram.v with walk_batch.v
 # and rtl/ref/walker.v) in tb/tb_walker_litedram.v: GETs through the registers
-# and batches of 1 to 1024 GETs, against a model of 8 DRAM banks and one of
+# and batches of 1 to 1024 GETs, sums of table rows, against a model of 8 DRAM banks and one of
 # the AXI memory; and walk_clean.v alone in tb/tb_walk_clean.v against a random
 # cache, hub and DRAM (8 seeds, half of them with short
 # ranges; Rocket's hub and NaxRiscv's). Then plants one fault at a time in the RTL and
-# requires that the testbench notices each. All runs at once, about a minute.
+# requires that the testbench notices each. All runs at once, about two minutes.
 import os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-W, B, C = "rtl/board/walker_litedram.v", "rtl/board/walk_batch.v", "rtl/board/walk_clean.v"
+W, B, C, R = "rtl/board/walker_litedram.v", "rtl/board/walk_batch.v", "rtl/board/walk_clean.v", "rtl/ref/walker.v"
 SEEDS = 8
 FAULTS = [   # name, file, text, its replacement; those in C run in tb_walk_clean
     ("bridge: command lost under stall", W, "wire            pop = q_h != q_t && (!v || cmd_ready[g]);", "wire            pop = q_h != q_t;"),
@@ -21,6 +21,13 @@ FAULTS = [   # name, file, text, its replacement; those in C run in tb_walk_clea
     ("batch: slot ignores earlier GETs", B, "tag[4:0] - seq0[4:0]", "tag[4:0]"),
     ("batch: done before the answer", B, "{bdone[27:0], 4'd0} : n", "{wl[27:0], 4'd0} : n"),
     ("batch: third line too early", B, "kl - issued[31:4] < 2", "kl - issued[31:4] < 3"),
+    ("rows: sum not started afresh", R, "(cparts[rc] == 2'd0 ? 32'd0 : cacc[rc])", "cacc[rc]"),
+    ("rows: done after three parts", R, "if (cparts[rc] == 2'd3) begin", "if (cparts[rc] == 2'd2) begin"),
+    ("rows: a part left out", R, "| d_rdata[511:384];", ";"),
+    ("rows: a new row too early", R, "(sum ? !more : !r_mine)", "(sum ? 1'b1 : !r_mine)"),
+    ("rows: a word left out", R, "(r_part[95:64] + r_part[127:96])", "r_part[95:64]"),
+    ("rows: queues too short", W, "q[q_t[4:0]] <= ", "q[q_t[2:0]] <= "),
+    ("rows: mode kept after them", R, "cfg_sum <= mm_wdata[20];", "cfg_sum <= cfg_sum | mm_wdata[20];"),
     ("clean: reads of 8 beats", W, "c_v ? 8'd0 : 8'd7", "8'd7"),
     ("clean: write-backs not connected", W, ".m_aw(cpu_aw)", ".m_aw(1'b0)"),
     ("clean: batch request lost", W, "ar_slot && !c_v", "ar_slot"),
@@ -45,7 +52,7 @@ os.makedirs(OUT, exist_ok=True)
 
 def run(i, fault, seed=None, params=()):
     """One simulation; seed: of tb_walk_clean, None for tb_walker_litedram."""
-    files = {W: W, B: B, C: C}
+    files = {W: W, B: B, C: C, R: R}
     if fault:
         _, path, old, new = fault
         text = open(path).read()
@@ -56,7 +63,7 @@ def run(i, fault, seed=None, params=()):
             f.write(text.replace(old, new))
     vvp = "%s/walker%d.vvp" % (OUT, i)
     if seed is None:
-        top, src, args, want = "tb_walker_litedram", [files[W], files[B], files[C], "rtl/ref/walker.v"], [], 3
+        top, src, args, want = "tb_walker_litedram", [files[W], files[B], files[C], files[R]], [], 4
     else:
         top, src, args, want = "tb_walk_clean", [files[C]], ["+seed=%d" % seed, "+rounds=%d" % (300 if seed % 2 else 150), "+stop"] + ["+short"] * (seed % 2), 1
     subprocess.run(["iverilog", "-g2005", "-Wno-timescale", "-s", top] + ["-Ptb_walk_clean." + p for p in params] + ["-o", vvp, "tb/%s.v" % top] + src, check=True)
