@@ -321,9 +321,7 @@ percepatan dengan serah-terima:
 - **Walker punya batas bawah sekitar 0,5 us per operasi di Rocket dan 0,3 us di
   NaxRiscv**, entah pekerjaannya satu baris embedding atau rantai 1,4–4,6 simpul. Di
   simulasi, dengan memori AXI tiruan yang lebih cepat, satu baris butuh 5 siklus; di
-  papan 14–28 siklus. Jadi untuk pekerjaan sependek ini bukan DRAM yang membatasi.
-  Dugaannya pengambilan pertanyaan dan penulisan jawaban lewat port koheren CPU; ini
-  belum diukur tersendiri.
+  papan 14–28 siklus. Sebabnya ada di "Ke mana waktu pekerjaan pendek".
 - **Perangkat lunak pembandingnya diperkuat.** `mix` adalah AMAC dengan lebih sedikit
   pemeriksaan per simpul. Untuk rantai ia yang tercepat, kecuali untuk satu rantai.
   Untuk hashget ia menang di Rocket pada tabel besar dan rantai panjang, dan di
@@ -332,6 +330,37 @@ percepatan dengan serah-terima:
   dipakai di tabel "Hasil", ia tidak mengubah apa-apa.
 - **Pemeriksaannya:** 130 titik, semua checksum sama dengan PC; 171,7 juta GET tanpa
   yang salah, 2.800 serah-terima tanpa nilai basi.
+
+### Ke mana waktu pekerjaan pendek
+
+`bench/walkfloor.c` memecah satu borongan 2.048 GET (tanpa mengubah RTL). Median 40
+ulangan, us per GET; embedding 1 MiB dan hashget 544 KiB:
+
+| Bagian | Embedding, Rocket | Embedding, NaxRiscv | Hashget, Rocket | Hashget, NaxRiscv |
+| --- | --- | --- | --- | --- |
+| Seluruhnya, seperti di `sweep` | 0,45 | 0,31 | 0,48 | 0,36 |
+| Walker saja, CPU diam | 0,22 | 0,23 | 0,35 | 0,35 |
+| Walker saja, daftar pertanyaan tidak di cache CPU | 0,17 | 0,15 | 0,33 | 0,33 |
+| CPU saja: membaca dan menjumlah jawaban | 0,27 | 0,16 | 0,26 | 0,16 |
+| CPU saja, jawaban sudah di cache | 0,22 | 0,12 | 0,22 | 0,12 |
+| Seluruhnya, CPU memeriksa kemajuan per kelompok | 0,42 | 0,24 | 0,42 | 0,36 |
+| Sama, ditambah prefetch jawaban | 0,38 | 0,26 | 0,40 | 0,36 |
+
+- **Dugaan semula, port koheren CPU, hanya sebagian kecilnya.** Daftar pertanyaan yang
+  masih kotor di cache CPU menambah 0,02–0,08 us. Mengambil daftar kunci, yang tidak
+  dipakai untuk embedding, menambah 0,02–0,05 us.
+- **Di Rocket CPU-nya sendiri selambat walkernya.** Menjumlah jawaban untuk checksum
+  butuh 11 siklus per GET walaupun datanya sudah di cache, dan 13 kalau belum. Ini
+  ongkos ujinya, dan perangkat lunak pembanding juga membayarnya.
+- **Keduanya kurang tumpang tindih.** Total embedding di Rocket (0,46 us) hampir sama
+  dengan jumlah kedua bagian (0,49 us), padahal bisa mendekati yang terlama (0,27 us).
+  Cara membaca jawaban ikut menentukan: memeriksa kemajuan per kelompok
+  menurunkannya ke 0,38–0,42 us di Rocket dan dari 0,31 ke 0,24 us di NaxRiscv. Sisa
+  selisih di Rocket belum dijelaskan.
+- **Untuk hashget di NaxRiscv walkernya yang membatasi** (0,35 dari 0,36 us), dengan
+  7,3 baca DRAM bersamaan dari maksimal 8.
+
+Data mentahnya di `results/board-floor.txt`.
 
 ## GET yang salah
 

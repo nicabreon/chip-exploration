@@ -21,7 +21,7 @@ STAGE=${STAGE:-$WIN_TEMP/litex-rocket}
 # Buildroot refuses a PATH with blanks, which WSL takes over from Windows
 export PATH=/usr/local/bin:/usr/bin:/bin
 unset LD_LIBRARY_PATH PERL_MM_OPT
-PROGS=${PROGS:-chase hashget hashget-pf hashget-amac hashget-hp hashget-pf-hp hashget-amac-hp hashget-walk hashget-batch pmudiag mlp walkdiag batchdiag jitter cleandiag walkstress sweep}
+PROGS=${PROGS:-chase hashget hashget-pf hashget-amac hashget-hp hashget-pf-hp hashget-amac-hp hashget-walk hashget-batch pmudiag mlp walkdiag batchdiag jitter cleandiag walkstress sweep walkfloor}
 export PROGS
 step() { echo "[rocket-linux $(date +%H:%M:%S)] $*"; }
 br() { make -C "$LITEX/buildroot" O="$BR/output" "$@"; }
