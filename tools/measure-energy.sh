@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Energy of one hop between cells against one arithmetic operation (stage 1,
-# docs/energi-lompatan.md).
+# docs/hop-energy.md).
 #
 # For each design: yosys maps it onto ASAP7 (RVT, typical corner; flip-flops
 # on the smallest DFFHQNx1, not the x4 drive dfflibmap picks by itself), iverilog

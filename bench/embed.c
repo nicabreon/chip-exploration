@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Embedding lookup (docs/memori-struktur.md): a table of ROWS rows of 16
+// Embedding lookup (docs/structured-memory.md): a table of ROWS rows of 16
 // 32-bit values (one 64-byte line each, 1 MiB) in DRAM; Q lookups of random
 // rows, each summed (sum pooling) into the result. The indices are the
 // input, made before the measured region and kept in on-chip SRAM. Lookups

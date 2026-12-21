@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Read energy of a cell's local SRAM (docs/energi-sram.md), from CACTI 7.
+# Read energy of a cell's local SRAM (docs/sram-energy.md), from CACTI 7.
 #
 # CACTI is not in the repository (its licence forbids selling it, so it
 # stays a local tool). CACTI_DIR (default ~/.local/src/cacti) must hold a

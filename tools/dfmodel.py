@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Dataflow model of the stage-6 B programs on the sea of cells
-(docs/pembanding.md).
+(docs/comparison.md).
 
 Runs a program's RV32I binary (target/bench/NAME.bin) instruction by
 instruction and charges what the same computation costs as a dataflow graph

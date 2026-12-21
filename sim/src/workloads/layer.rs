@@ -70,7 +70,7 @@ pub fn build(mesh: &Mesh, m: usize, k: usize, batch: usize, seed: u64) -> Worklo
     }
     Workload {
         name: "lapisan AI",
-        size: format!("{m}x{k}, batch {batch}, blok bobot {tm}x{tk}"),
+        size: format!("{m}x{k}, batch {batch}, weight block {tm}x{tk}"),
         graph: g,
         expect,
         tol: 0.0,

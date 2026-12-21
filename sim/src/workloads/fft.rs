@@ -81,7 +81,7 @@ pub fn build(mesh: &Mesh, n: usize, seed: u64) -> Workload {
         .collect();
     Workload {
         name: "FFT",
-        size: format!("{n} titik, {per} titik/sel"),
+        size: format!("{n} points, {per} points/cell"),
         graph: g,
         expect,
         tol: 1e-9,

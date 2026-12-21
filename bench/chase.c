@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Pointer chasing through DRAM (docs/memori-struktur.md): N nodes of one
+// Pointer chasing through DRAM (docs/structured-memory.md): N nodes of one
 // 64-byte line each, linked in one random cycle (Sattolo's algorithm), then
 // walked once round. Every step depends on the one before, so no cache and no
 // prefetch hint helps the conventional systems: it is the calibration case of

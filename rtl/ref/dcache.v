@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Data cache for the reference RV32I core (rtl/ref/rv32_core.v): the
 // conventional "CPU + cache + DRAM" systems against which a memory that knows
-// its data structures is measured (docs/memori-struktur.md). S0 runs programs
+// its data structures is measured (docs/structured-memory.md). S0 runs programs
 // without prefetch hints on it; S0+ the same programs with them.
 //
 // - Addresses with bit 31 clear go to the on-chip SRAM port (s_*) uncached:

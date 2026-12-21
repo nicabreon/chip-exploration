@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Systems S0, S0+ and S1 (docs/memori-struktur.md): RV32I core + data cache
+# Systems S0, S0+ and S1 (docs/structured-memory.md): RV32I core + data cache
 # + DRAM model, with the walker beside the DRAM controller
 # (tb/tb_rv32_dram.v). They are the same hardware: S0+ runs the -pf and
 # -amac builds of the programs (prefetch hints; AMAC interleaving), S1 the

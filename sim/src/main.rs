@@ -74,7 +74,7 @@ fn main() {
 
 fn sweep(m: &Model) {
     println!(
-        "Kabel per lompatan {} um; satu lompatan flit 32 bit = {:.0} fJ; baca SRAM lokal = {:.2} fJ/bit (faktor skala {}).\n",
+        "Wire per hop {} um; one hop of a 32-bit flit = {:.0} fJ; local SRAM read = {:.2} fJ/bit (scale factor {}).\n",
         m.wire_um,
         energy::hop_fj(m.wire_um),
         m.sram_fj_per_bit(),
@@ -88,14 +88,14 @@ fn sweep(m: &Model) {
         assert_eq!(s.value_hops, axpy::value_hops(&mesh));
     }
 
-    header("Reduksi: jumlah semua elemen (add32)");
+    header("Reduction: sum of all elements (add32)");
     for p in [4, 8, 16, 32] {
         let mesh = Mesh::square(p);
         let s = row(&mesh, &reduce::build(&mesh, 1024, 2), m);
         assert_eq!(s.value_hops, reduce::value_hops(&mesh));
     }
 
-    header("Lapisan AI: Y = W X, INT8, bobot diam (mac8, add32 untuk reduksi)");
+    header("AI layer: Y = W X, INT8, weights stay (mac8, add32 for the reduction)");
     let (rows, cols, batch) = (512, 512, 4);
     for p in [2, 4, 8, 16, 32, 64] {
         let mesh = Mesh::square(p);
@@ -103,17 +103,17 @@ fn sweep(m: &Model) {
         assert_eq!(s.bit_hops, layer::bit_hops(&mesh, rows, cols, batch));
     }
 
-    header("FFT radix-2, titik kompleks 64 bit (setengah butterfly = 2 mac32 + 1 add32)");
+    header("FFT radix-2, complex 64-bit points (half a butterfly = 2 mac32 + 1 add32)");
     for p in [4, 8, 16, 32] {
         let mesh = Mesh::square(p);
         let s = row(&mesh, &fft::build(&mesh, 1 << 16, 4), m);
         assert_eq!(s.value_hops, fft::value_hops(&mesh, 1 << 16));
     }
 
-    println!("\n### Lapisan AI menurut ukuran blok bobot (rumus, mesh 1024 x 1024)\n");
-    println!("Rumus yang sama dengan hitungan simulator di atas (diperiksa sama persis).");
-    println!("Setiap MAC membaca satu bobot 8 bit dari SRAM selnya.\n");
-    println!("| Blok bobot per sel | Bobot per sel | h (flit/MAC) | Porsi komunikasi | Porsi baca SRAM |");
+    println!("\n### AI layer by weight block size (formula, 1024 x 1024 mesh)\n");
+    println!("The same formula as the simulator's counts above (checked to be equal).");
+    println!("Each MAC reads one 8-bit weight from its cell's SRAM.\n");
+    println!("| Weight block per cell | Weights per cell | h (flits/MAC) | Communication share | SRAM read share |");
     println!("| --- | --- | --- | --- | --- |");
     let mac = energy::op_fj(Class::Mac8);
     let sram = 8.0 * m.sram_fj_per_bit();
@@ -129,8 +129,8 @@ fn sweep(m: &Model) {
         );
     }
 
-    println!("\n### Energi per MAC INT8, blok bobot 128 x 128 (16 KiB) per sel, menurut faktor skala SRAM\n");
-    println!("| Faktor skala 22 nm ke 7 nm | MAC | Baca bobot | Lompatan | Jumlah |");
+    println!("\n### Energy per INT8 MAC, 128 x 128 weight block (16 KiB) per cell, by SRAM scale factor\n");
+    println!("| Scale factor 22 nm to 7 nm | MAC | Weight read | Hops | Total |");
     println!("| --- | --- | --- | --- | --- |");
     let comm = layer::hops_per_mac(1024, 128) * energy::hop_fj(m.wire_um);
     for scale in [0.25, energy::SRAM_SCALE, 0.5] {
@@ -141,13 +141,13 @@ fn sweep(m: &Model) {
         );
     }
 
-    println!("\n### FFT menurut lebar mesh (rumus, 64 titik per sel)\n");
-    println!("Rumus yang sama dengan hitungan simulator di atas (diperiksa sama persis).");
-    println!("Jalur ekspres: hanya energi kabel per jarak sel, tanpa repeater dan router ujung (asumsi).");
+    println!("\n### FFT by mesh width (formula, 64 points per cell)\n");
+    println!("The same formula as the simulator's counts above (checked to be equal).");
+    println!("Express lanes: wire energy per cell distance only, without repeaters and end routers (assumption).");
     println!(
-        "Baca SRAM tidak termasuk: FFT membaca masukannya sekali; nilai antara adalah token.\n"
+        "SRAM reads not included: the FFT reads its input once; intermediate values are tokens.\n"
     );
-    println!("| Mesh | Titik | h (flit/op) | Porsi komunikasi, lompatan biasa | Porsi komunikasi, jalur ekspres |");
+    println!("| Mesh | Points | h (flits/op) | Communication share, plain hops | Communication share, express lanes |");
     println!("| --- | --- | --- | --- | --- |");
     let half = energy::op_fj(Class::HalfButterfly);
     for p in [32u64, 64, 128, 256, 1024] {
@@ -164,7 +164,7 @@ fn sweep(m: &Model) {
     }
 }
 
-/// Fragmentation of a 64 x 64 lautan under a random stream of programs, with
+/// Fragmentation of a 64 x 64 sea of cells under a random stream of programs, with
 /// and without compaction, at several offered loads.
 fn kernel_frag(m: &Model) {
     use lautan_sim::kernel::{frag, Compaction, MOVE_FLITS_PER_CELL};
@@ -172,12 +172,12 @@ fn kernel_frag(m: &Model) {
     let sizes = [2u32, 4, 8, 16];
     let mean_side = sizes.iter().sum::<u32>() as f64 / sizes.len() as f64;
     println!(
-        "Lautan {s}x{s} sel; tiap langkah satu program tiba, lebar dan tinggi acak dari {sizes:?}; umur geometris; {steps} langkah; penempatan first fit."
+        "Sea of {s}x{s} cells; one program arrives per step, width and height random from {sizes:?}; geometric lifetime; {steps} steps; first-fit placement."
     );
     println!(
-        "Pemadatan, bila program baru tidak muat tetapi sel kosong cukup: penuh = menata ulang semua wilayah (terbesar dulu, first fit); lokal = memilih tempat yang paling sedikit menabrak wilayah lain dan memindahkan hanya wilayah yang tertabrak ke tempat kosong. Satu sel yang dipindah membawa {MOVE_FLITS_PER_CELL} flit (16 KiB SRAM + 32 kata tugas); semua sel berpindah serentak dengan rute XY.\n"
+        "Compaction, when a new program does not fit although enough cells are free: full = rearrange all regions (largest first, first fit); local = pick the place that hits the least of other regions and move only the regions hit to free places. One moved cell carries {MOVE_FLITS_PER_CELL} flits (16 KiB SRAM + 32 task words); all cells move at the same time by XY routes.\n"
     );
-    println!("| Beban ditawarkan | Pemadatan | Program diterima | Sel terpakai rata-rata | Pemadatan per 1000 program | Sel dipindah per pemadatan | Siklus per pemadatan (batas bawah) | Terlama | Energi per pemadatan |");
+    println!("| Offered load | Compaction | Programs accepted | Cells used, average | Compactions per 1000 programs | Cells moved per compaction | Cycles per compaction (lower bound) | Longest | Energy per compaction |");
     println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
     for load in [0.5, 0.7, 0.9, 1.1] {
         let life = load * (s * s) as f64 / (mean_side * mean_side);
@@ -202,9 +202,9 @@ fn kernel_frag(m: &Model) {
                 "| {:.0}% | {} | {:.1}% | {:.1}% | {:.1} | {} | {} | {} | {} |",
                 100.0 * load,
                 match compact {
-                    Compaction::None => "tidak",
-                    Compaction::Full => "penuh",
-                    Compaction::Local => "lokal",
+                    Compaction::None => "none",
+                    Compaction::Full => "full",
+                    Compaction::Local => "local",
                 },
                 100.0 * st.acceptance(),
                 100.0 * st.utilisation,
@@ -225,7 +225,7 @@ fn kernel_frag(m: &Model) {
 fn header(title: &str) {
     println!("\n### {title}\n");
     println!(
-        "| Mesh | Ukuran | Data awal per sel | Operasi | Lompatan flit | h (flit/op) | Baca SRAM (bit/op) | Porsi komunikasi | Porsi baca SRAM | Siklus | ALU sibuk | Tautan sibuk | Antrean maks |"
+        "| Mesh | Size | Initial data per cell | Operations | Flit hops | h (flits/op) | SRAM reads (bits/op) | Communication share | SRAM read share | Cycles | ALU busy | Links busy | Longest queue |"
     );
     println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
 }

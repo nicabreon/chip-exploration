@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Energy per operation of systems S0, S0+ and S1 (docs/memori-struktur.md).
+"""Energy per operation of systems S0, S0+ and S1 (docs/structured-memory.md).
 
 Usage: dram-energy.py OUT PROG...   (OUT as tools/measure-dram-energy.sh)
 
@@ -10,7 +10,7 @@ walker, each from its ASAP7 netlist over a window of the measured stretch
 OUT/core.PROG.mMARK.txt) are priced as below.
 
 SRAM: CACTI 7, 22 nm, itrs-lstp bit cells, itrs-lop periphery, 360 K
-(tools/measure-sram.sh), times 0.35 for 7 nm (docs/energi-sram.md):
+(tools/measure-sram.sh), times 0.35 for 7 nm (docs/sram-energy.md):
   16 KiB, 32-bit port: read 658.5 fJ, write 2556.9 fJ
   16 KiB, 512-bit port (a cache line): read 5569.7 fJ, write 12296.7 fJ
   1 KiB, 32-bit port (the tag array is 256 x 19 bits): read 135.9, write 602.2

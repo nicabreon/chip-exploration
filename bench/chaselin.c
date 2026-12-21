@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pointer chasing after the list is laid out again in software
-// (docs/memori-struktur.md): the random cycle of bench/chase.c (same seed,
+// (docs/structured-memory.md): the random cycle of bench/chase.c (same seed,
 // same nodes), then two measured phases.
 // 1. Relayout: walk the old list once and copy each node into a new area in
 //    the order of the walk, node k at line k, its next field set to k + 1

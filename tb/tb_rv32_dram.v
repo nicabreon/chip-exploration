@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Systems S0, S0+ and S1 of docs/memori-struktur.md: the reference RV32I
+// Systems S0, S0+ and S1 of docs/structured-memory.md: the reference RV32I
 // core (rtl/ref/rv32_core.v, unchanged) with the data cache rtl/ref/dcache.v
 // in front of DRAM (tb/dram_model.v, behind the controller queue
 // tb/mem_arb.v), and the walker rtl/ref/walker.v beside the controller. They

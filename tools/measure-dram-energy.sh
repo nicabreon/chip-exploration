@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Energy of systems S0, S0+ and S1 (docs/memori-struktur.md), with the method
+# Energy of systems S0, S0+ and S1 (docs/structured-memory.md), with the method
 # of tools/measure-rv32.sh for the logic:
 # - the core (rtl/ref/rv32_core.v, clock gated), the data cache's controller
 #   (rtl/ref/dcache.v, its SRAMs left as black boxes) and the walker

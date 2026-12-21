@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Energy from operation, hop and memory-read counts.
 //!
-//! Operations and hops use the stage 1 numbers (docs/energi-lompatan.md:
+//! Operations and hops use the stage 1 numbers (docs/hop-energy.md:
 //! ASAP7 RVT TT, 0.7 V, random data, 10000 cycles). Local SRAM reads use
-//! CACTI 7 at 22 nm scaled to 7 nm (docs/energi-sram.md).
+//! CACTI 7 at 22 nm scaled to 7 nm (docs/sram-energy.md).
 
 use crate::engine::Stats;
 use crate::graph::Class;

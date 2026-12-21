@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Top level for the Nexys Video (stage 4, docs/papan.md): the board runner
+// Top level for the Nexys Video (stage 4, docs/cell-board.md): the board runner
 // on a P x P cell mesh, a status line on the USB-UART and status LEDs.
 //
 // Clock: the 100 MHz oscillator through an MMCM, VCO 1000 MHz divided by

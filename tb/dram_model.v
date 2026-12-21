@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Behavioural DRAM behind one controller, one 64-byte line per request
-// (docs/memori-struktur.md). Not synthesised: its energy is priced per event
+// (docs/structured-memory.md). Not synthesised: its energy is priced per event
 // (row activation, line read, line write) from the counters it keeps.
 //
 // - Address map: line column addr[12:6] (8 KiB rows), bank addr[15:13]

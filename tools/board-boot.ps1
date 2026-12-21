@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Boots Linux on the Nexys Video from the staging folder that
 # tools/rocket-soc.sh and tools/rocket-linux.sh fill, and runs commands there
-# (docs/papan-rocket.md). Run it in that folder, on Windows:
+# (docs/walker-board.md). Run it in that folder, on Windows:
 #   powershell -File board-boot.ps1 -Bit board-clean.bit -Commands cmds.txt
 # The images go over JTAG (about 40 s). The bitstream goes to the FPGA's
 # configuration memory only; flash and SD card are not touched.

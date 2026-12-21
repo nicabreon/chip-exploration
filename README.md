@@ -36,11 +36,10 @@ does nothing yet about the cost of deciding inside the CPU core itself.
 ## Where to read on
 
 - **The full story**, with why each step led to the next and which files belong to
-  it: [docs/cerita.md](docs/cerita.md) (Indonesian).
+  it: [docs/story.md](docs/story.md).
 - **The energy finding** (steps 1–4): [docs/report.md](docs/report.md), "What costs
-  energy is deciding, not moving data" (English).
-- **The walker on the board** (step 6): [docs/papan-rocket.md](docs/papan-rocket.md)
-  (Indonesian).
+  energy is deciding, not moving data".
+- **The walker on the board** (step 6): [docs/walker-board.md](docs/walker-board.md).
 - **How to check every number:** [VERIFY.md](VERIFY.md); the outputs the tools gave
   here are in [results/](results/).
 
@@ -75,10 +74,6 @@ the dataflow graphs) are listed in the report.
 | 5 | Mini space-sharing kernel | region tags, MAC budgets and scrub for ≈1% energy per MAC; 8×8 scenario passes on the board, 12,975 runs without error |
 | 6 | Cells against references written here | AI: vector cell ties a systolic array at batch 16, loses at batch 64 (1.25× energy, 2.9× density). Decision-heavy code: dataflow cells use 2.8–3.7× the energy and ±15× the logic area of an in-order RV32I core. No out-of-order core measured |
 | 7 | Memory that knows its data: a walker beside the DRAM controller follows hash chains for the core | in simulation 2.9× faster than the best software (AMAC) on an RV32I core; on the board, beside a 64-bit Rocket core under Linux, 5.0× faster than the best software for a batch of 2,048 lookups, including handing a freshly built table over from the CPU's cache (7.1× without). Beside an out-of-order core (NaxRiscv) the gain is the same, 5.4–5.7×. Over table sizes from 4 KiB to 8.5 MiB and chains of 1.4 to 29 nodes it is 3–11× once the core reads the answers in a better way (7.2–8.1× for the 544 KiB table); the walker loses when the table changes more often than about every 64–128 lookups. Other work, handover included: walking long lists 2.7–10×, summing rows of an embedding table 2.4–5.4×. Energy not measured yet |
-
-The stage notes in `docs/` (other than the report) are in Indonesian; the
-code, comments, commit messages and these English files are enough to check
-the numbers.
 
 ## Layout
 

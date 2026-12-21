@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Drives one cell_engine at 1 GHz for the energy count and dumps its
 // top-level nets. The SRAM is modelled here (its energy comes from CACTI,
-// docs/energi-sram.md). Defines: VCD (dump file), MODE.
+// docs/sram-energy.md). Defines: VCD (dump file), MODE.
 //
 // MODE 0 macv: task 0 is a MACV with n = 16 accumulators and 4 lanes, so
 //              each token triggers 64 multiply-accumulates; TOKENS random

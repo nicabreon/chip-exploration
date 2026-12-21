@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Timing-only top for the FPGA (tools/fpga-fmax.sh): the systems of
-// docs/memori-struktur.md as tb/tb_rv32_dram.v builds them, minus the DRAM:
+// docs/structured-memory.md as tb/tb_rv32_dram.v builds them, minus the DRAM:
 // the RV32I core (rtl/ref/rv32_core.v, unchanged), the data cache
 // (rtl/ref/dcache.v), the walker (rtl/ref/walker.v) and the 64 KiB on-chip
 // SRAM that holds code, stack and small data. The core's clock stops while

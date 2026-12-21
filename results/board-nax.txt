@@ -1,6 +1,6 @@
 # The walker beside an in-order core (Rocket) and an out-of-order core (NaxRiscv) on
 # the Nexys Video, 50 MHz, DDR3, the same Linux 6.12 kernel and programs, 2026-12-21.
-# How and what it means: docs/papan-rocket.md, "Di samping inti out-of-order".
+# How and what it means: docs/walker-board.md, "Di samping inti out-of-order".
 # rocket: board-clean.bit (8 MSHRs). nax: NaxRiscv 9f452d5, RV64GC, no L2, its default
 # data cache (2 refills at once). nax8: the same with 8 (fpga/rocket/nax-refill8.scala).
 # Both cores' coherence hubs allow 4 line reads at once.

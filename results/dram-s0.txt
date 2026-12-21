@@ -1,4 +1,4 @@
-# tools/test-dram.sh, T_HIT 60, T_MISS 100, MSHRS 8, WCTX 8, T_NEAR 0 (docs/memori-struktur.md)
+# tools/test-dram.sh, T_HIT 60, T_MISS 100, MSHRS 8, WCTX 8, T_NEAR 0 (docs/structured-memory.md)
 # per program: the whole run (all), the stretches between marks (phase), and
 # the stretch from the last mark to the end (region)
 ## chase (expect a0db641a)

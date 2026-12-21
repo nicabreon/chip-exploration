@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Stage 6 B table (docs/pembanding.md): the decision-heavy programs on the
+"""Stage 6 B table (docs/comparison.md): the decision-heavy programs on the
 reference RV32I core against the sea of cells.
 
 Inputs, all measured or computed by the repo's tools:

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Hash-table GET, after a key-value store such as Redis
-// (docs/memori-struktur.md). B buckets (32 KiB) hold the first node of their
+// (docs/structured-memory.md). B buckets (32 KiB) hold the first node of their
 // chain; K nodes of 32 bytes (512 KiB) hold key, value and next, inserted at
 // the head of their chain (load factor 2). Q GETs of keys drawn with a skew
 // (rank r with probability about 1/r, like Zipf with s = 1); every key is

@@ -39,7 +39,7 @@
 //     every token that reaches it, so the network keeps flowing.
 //   The scrub (zero the SRAM, reset the engine) is in cell_top.v.
 //
-// Vector engine (stage 6, docs/pembanding.md): parameter L, the MAC lanes.
+// Vector engine (stage 6, docs/comparison.md): parameter L, the MAC lanes.
 // L = 1 is cell v0.2. With L = 2, 4, 8 or 16, a MACV step multiplies one
 // value x by L consecutive weight bytes of the stream in one cycle and
 // updates L accumulators: one controller for L MACs. The accumulators are

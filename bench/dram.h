@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Shared by the DRAM programs of docs/memori-struktur.md (chase, embed,
+// Shared by the DRAM programs of docs/structured-memory.md (chase, embed,
 // hashget). Before including it, a program defines DRAM_WORDS, the 32-bit
 // words of DRAM it uses.
 // - DRAMP: the DRAM area, at 0x80000000 on the RV32 core (cached by

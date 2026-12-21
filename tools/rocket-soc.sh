@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Bitstream of the Rocket (or NaxRiscv) + walker SoC for the Nexys Video
-# (tools/soc_nexys_walker.py, docs/papan-rocket.md): LiteX generates it in WSL,
+# (tools/soc_nexys_walker.py, docs/walker-board.md): LiteX generates it in WSL,
 # Vivado builds it on the Windows side. Nothing is loaded into the board.
 # 1. generate; 2. check that the devices Linux uses are where
 # fpga/rocket/rocket.dts says; 3. Vivado, a progress line every 30 s (about

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Energy of the RTL cell's router and task engine on ASAP7 (stage 3,
-# docs/sel-rtl.md), in three clocking variants:
+# docs/cell-rtl.md), in three clocking variants:
 #   plain  no clock gating
 #   gated  yosys `clockgate` puts every group of at least MIN_CG flip-flops
 #          that share an enable behind one ICGx1 clock gate
@@ -12,7 +12,7 @@
 # (RVT, typical corner, flip-flops on DFFHQNx1), iverilog runs the netlist,
 # tools/liberty.py turns the toggles into energy. The netlist must give the
 # RTL's checksum in every mode. The SRAM is not synthesised: the engine's
-# reads are charged with the CACTI figure of docs/energi-sram.md.
+# reads are charged with the CACTI figure of docs/sram-energy.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PDK_DIR=${PDK_DIR:-$HOME/.local/share/pdk}

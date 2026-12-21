@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Memory-side walker for chained hash tables (system S1 of
-// docs/memori-struktur.md): it sits by the DRAM controller and does the GETs
+// docs/structured-memory.md): it sits by the DRAM controller and does the GETs
 // that the core would otherwise walk itself, up to C of them at once.
 //
 // The shape of the table is set once (decide once): the address of the

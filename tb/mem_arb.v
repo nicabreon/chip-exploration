@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The DRAM controller's request queue (docs/memori-struktur.md): takes the
+// The DRAM controller's request queue (docs/structured-memory.md): takes the
 // one-cycle requests of the data cache (port a, ids 0-15) and of the walker
 // (port b, ids 16-31, "near") and gives the DRAM model one a cycle. A
 // request goes straight through when nothing waits, so a system without

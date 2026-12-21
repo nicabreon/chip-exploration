@@ -1,9 +1,8 @@
 # Working rules
 
-- **Language:** identifiers, file names and code comments in English;
-  `README.md`, `VERIFY.md` and `docs/report.md` in English; the stage notes
-  in `docs/` in Indonesian with English technical terms; address the owner
-  in Indonesian.
+- **Language:** everything in the repository in English: identifiers, file
+  names, comments, program output, documents and commit messages. Address the
+  owner in Indonesian.
 - **Numbers:** label every number as measured (and how) or assumed (and from
   where). Numbers from memory say so.
 - **Order:** answer the question that could kill the concept first (see the
@@ -29,7 +28,7 @@
 | Rust (cargo, clippy, rustfmt) | `~/.cargo/bin`; the simulator has no external crates |
 | CACTI 7 (commit `1ffd8df`) | `~/.local/src/cacti`, built with `make`; not in the repository (its licence forbids selling it) |
 | Vivado 2026.2 | Windows, `C:\AMDDesignTools\2026.2`; run from WSL by `tools/fpga-cell.sh` (sources are copied to `%TEMP%`, because Vivado on Windows does not read `\\wsl.localhost` paths reliably) |
-| LiteX, rocket-chip, Buildroot | `~/litex` (versions and changes in `docs/papan-rocket.md`, `fpga/rocket/`); not in the repository |
+| LiteX, rocket-chip, Buildroot | `~/litex` (versions and changes in `docs/walker-board.md`, `fpga/rocket/`); not in the repository |
 | Nexys Video (XC7A200T-1SBG484C) | connected to the Windows machine (JTAG through Vivado's hardware server, USB-UART on COM3); the owner allows its use for development. `fpga/nexys-video.xdc` holds the pins used, taken from Digilent's `Nexys-Video-Master.xdc` (MIT; downloaded with the owner's permission, kept outside the repository in `~/downloads/digilent-xdc`). Programming writes the FPGA's configuration memory only; do not write the board's flash without the owner's word |
 
 ## Commands
@@ -42,7 +41,7 @@
 | `tools/test-cell.sh` | run the AI layer on the RTL mesh (`rtl/cell`) from 2×2 to 8×8 and check every output, the link crossings and the MAC count against the simulator |
 | `tools/measure-cell.sh` | synthesise the cell's router and task engine onto ASAP7 in three clocking variants (none, register-group gates, plus block sleep gate) and report energy per hop, per MAC and per idle cycle |
 | `LANES="1 4 8 16" GATINGS=sleep BLOCKS=engine tools/measure-cell.sh` | the same for the vector engine (stage 6: one controller for L MACs) |
-| `tools/measure-sys.sh` | the reference weight-stationary systolic array (`rtl/ref/sys_array.v`) on ASAP7 with the same method, for batches 4/16/64 (`docs/pembanding.md`) |
+| `tools/measure-sys.sh` | the reference weight-stationary systolic array (`rtl/ref/sys_array.v`) on ASAP7 with the same method, for batches 4/16/64 (`docs/comparison.md`) |
 | `tools/build-bench.sh` | builds the stage-6 B programs (`bench/`) for RV32I (`riscv64-unknown-elf-gcc`, installed from Ubuntu) and for the host, whose output is the expected checksum |
 | `tools/test-rv32.sh` | runs the three programs on the reference RV32I core (`rtl/ref/rv32_core.v`) and checks the checksums |
 | `tools/measure-rv32.sh` | the core on ASAP7 per program (slow: VCD of 2-5 GB per run; separate `OUT`s run in parallel) |
@@ -52,9 +51,9 @@
 | `tools/measure-breakdown.sh` | energy of the clock-gated RV32I core (sort) and dataflow cell split by part of the circuit (`tools/breakdown.py`, groups in `tools/groups-*.json`): each register group plus the logic that feeds it |
 | `tools/measure-alu.sh` | the bare RV32I ALU (`rtl/ref/alu_stage.v`) between registers, random operands: the "compute" share of an instruction (463 fJ on ASAP7) |
 | `tools/measure-dram-energy.sh` | energy per operation of systems S0, S0+ and S1: the core, the cache controller (SRAMs as black boxes) and the walker mapped onto ASAP7, each simulated as a netlist inside `tb/tb_rv32_dram.v` (same checksum required) with a VCD window over the measured region; `tools/dram-energy.py` adds SRAM (CACTI) and DRAM (DDR4 currents; HBM2 for comparison) accesses and prints the table. Hours: run it in the background, `JOBS` runs at once |
-| `tools/test-dram.sh` | systems S0, S0+ and S1 of `docs/memori-struktur.md`: the RV32I core + data cache with MSHRs, prefetch hints and clean (`rtl/ref/dcache.v`) + DRAM model (`tb/dram_model.v`, behind `tb/mem_arb.v`) + the walker beside the controller (`rtl/ref/walker.v`). Checks that sort/hash/parse are unchanged (same cycles as the plain core) and that the DRAM programs (`DPROGS`, default `chase chaselin chaselin-pf embed embed-pf embed-amac hashget hashget-pf hashget-amac hashget-walk`; `-pf` = built with `-DPREFETCH`, `-amac` with `-DPREFETCH -DAMAC`, `-walk` with `-DWALK`) match the host; `T_HIT`/`T_MISS` set the DRAM latency in cycles, `MSHRS` the miss registers, `WCTX` the walker's contexts, `T_NEAR` the cycles its accesses save. About 7 minutes; do not run two at once (they share `target/bench`) |
+| `tools/test-dram.sh` | systems S0, S0+ and S1 of `docs/structured-memory.md`: the RV32I core + data cache with MSHRs, prefetch hints and clean (`rtl/ref/dcache.v`) + DRAM model (`tb/dram_model.v`, behind `tb/mem_arb.v`) + the walker beside the controller (`rtl/ref/walker.v`). Checks that sort/hash/parse are unchanged (same cycles as the plain core) and that the DRAM programs (`DPROGS`, default `chase chaselin chaselin-pf embed embed-pf embed-amac hashget hashget-pf hashget-amac hashget-walk`; `-pf` = built with `-DPREFETCH`, `-amac` with `-DPREFETCH -DAMAC`, `-walk` with `-DWALK`) match the host; `T_HIT`/`T_MISS` set the DRAM latency in cycles, `MSHRS` the miss registers, `WCTX` the walker's contexts, `T_NEAR` the cycles its accesses save. About 7 minutes; do not run two at once (they share `target/bench`) |
 | `tools/test-walker-board.py` | simulate the board's walker (`rtl/board/walker_litedram.v`, `walk_batch.v`, `walk_clean.v`) against 8 DRAM banks, an AXI memory and a random cache model, then plant 29 faults and require that each is noticed. About two minutes; run it before every commit that touches these files or `rtl/ref/walker.v` |
-| `tools/rocket-soc.sh` | LiteX SoC with Rocket (RV64GC), the walker, the LED meter and JTAGBone (`tools/soc_nexys_walker.py`) for the Nexys Video; checks device addresses against `fpga/rocket/rocket.dts`; Vivado, about 14 minutes with progress; staged in `%TEMP%/litex-rocket` only if timing is met and no buffer of the walker is in block RAM (Synth 8-6430: a word read right after its write may be old, which simulation does not show). After a change, run `walkstress` and `cleandiag` on the board: the checksum runs are too short for rare faults (`docs/papan-rocket.md`) |
+| `tools/rocket-soc.sh` | LiteX SoC with Rocket (RV64GC), the walker, the LED meter and JTAGBone (`tools/soc_nexys_walker.py`) for the Nexys Video; checks device addresses against `fpga/rocket/rocket.dts`; Vivado, about 14 minutes with progress; staged in `%TEMP%/litex-rocket` only if timing is met and no buffer of the walker is in block RAM (Synth 8-6430: a word read right after its write may be old, which simulation does not show). After a change, run `walkstress` and `cleandiag` on the board: the checksum runs are too short for rare faults (`docs/walker-board.md`) |
 | `tools/rocket-linux.sh` | Linux 6.12 (Buildroot, `fpga/rocket/`) with the benchmarks (`tools/build-bench-linux.sh`) in the initramfs, staged beside the bitstream |
 | `tools/rocket-soc.sh` with `CPU=naxriscv SOC=nax` | the same SoC with NaxRiscv (out of order; `fpga/rocket/naxriscv.dts`); boot it with `-Images images-nax`. Do not name a variable `NAME`: WSL sets it |
 | `tools/test-nax-dma.sh` | simulates the generated NaxRiscv with a DMA master (`tb/tb_nax_dma.v`, half a minute): what `walk_clean.v` and `walk_batch.v` need of its coherent port. `tools/nax-sim-init.py` gives registers and memories the FPGA's start value 0; without it the core stays at X |

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Functional test of the RTL cell (stage 3, docs/sel-rtl.md): the AI layer
+# Functional test of the RTL cell (stage 3, docs/cell-rtl.md): the AI layer
 # runs on cell_mesh and must give the simulator's outputs with the
 # simulator's number of link crossings.
 #

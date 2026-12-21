@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Energy and area of the reference systolic array (rtl/ref/sys_array.v,
-# stage 6, docs/pembanding.md) on ASAP7, with the method of
+# stage 6, docs/comparison.md) on ASAP7, with the method of
 # tools/measure-cell.sh: yosys maps it onto ASAP7 (RVT, typical corner,
 # flip-flops on DFFHQNx1), iverilog runs the netlist, tools/liberty.py turns
 # the toggles into energy; the netlist must give the RTL's checksum and no
@@ -11,7 +11,7 @@
 # group of at least MIN_CG flip-flops sharing an enable behind one ICGx1).
 # The SRAM is not synthesised: weight rows, input vectors and results
 # (read and written back, 4 a line, as an output buffer accumulating over
-# input tiles would) are charged with the 128-bit read of docs/energi-sram.md,
+# input tiles would) are charged with the 128-bit read of docs/sram-energy.md,
 # as the cell's weight reads are.
 #
 # Env: N (array width, default 16), BATCHES (vectors per weight tile,

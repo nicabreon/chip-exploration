@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Build the DRAM programs of docs/memori-struktur.md as static Linux user
+# Build the DRAM programs of docs/structured-memory.md as static Linux user
 # programs for the RV64 Rocket core on the Nexys Video (LiteX SoC), with the
 # same tables and queries as on the simulated RV32 core. Each prints its
 # checksum and the time of the measured region in nanoseconds; the checksum

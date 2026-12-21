@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Energy and area of the reference RV32I core (rtl/ref/rv32_core.v, stage 6
-# B, docs/pembanding.md) on ASAP7, with the method of tools/measure-sys.sh:
+# B, docs/comparison.md) on ASAP7, with the method of tools/measure-sys.sh:
 # yosys maps it onto ASAP7 (RVT, typical corner), iverilog runs the netlist
 # on each program, tools/liberty.py turns the toggles into energy; the
 # netlist must give the host build's checksum.
 #
 # Memories are not synthesised: every instruction fetch, load and store is
-# charged as one 32-bit access to a 16 KiB SRAM (230 fJ, docs/energi-sram.md),
+# charged as one 32-bit access to a 16 KiB SRAM (230 fJ, docs/sram-energy.md),
 # a level-one cache that always hits. The register file is flip-flops.
 #
 # Env: PROGS (default "sort hash parse"), GATINGS (default "plain gated"),

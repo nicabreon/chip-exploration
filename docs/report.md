@@ -212,7 +212,7 @@ Tiles like this are already known in industry, for example Tenstorrent and Cereb
 
 ## Appendix: measured numbers and sources
 
-All numbers below were measured on ASAP7 7 nm with the same flow. Commits `30014c3` (stage 6B), `c8e0735` (bare ALU) and `cac5e67` (stage 6A) of this repository; details (in Indonesian) in `docs/pembanding.md` and `docs/kernel.md`. [VERIFY.md](../VERIFY.md) gives the command behind each number, and `results/` the outputs it gave here.
+All numbers below were measured on ASAP7 7 nm with the same flow. Commits `30014c3` (stage 6B), `c8e0735` (bare ALU) and `cac5e67` (stage 6A) of this repository; details in `docs/comparison.md` and `docs/kernel.md`. [VERIFY.md](../VERIFY.md) gives the command behind each number, and `results/` the outputs it gave here.
 
 | Measurement | Value | Tool |
 | --- | --- | --- |
@@ -224,7 +224,7 @@ All numbers below were measured on ASAP7 7 nm with the same flow. Commits `30014
 | RV32I core, clock-gated, three programs | 1.77–1.83 pJ logic + 0.29–0.36 pJ SRAM per instruction; IPC 0.78–0.81; 784 µm² | `tools/measure-rv32.sh` |
 | Dataflow cell, clock-gated | 3,544 fJ per firing; 1,842 µm² for 32 nodes | `tools/measure-dfpe.sh` |
 | Dataflow graphs, 1 hop per token | 1.5–1.9 firings per instruction; energy 2.8–3.4× the RV32I | `tools/compare-b.py` |
-| 16 KiB SRAM, scaled to 7 nm | 230 fJ per 32 bits, 540 fJ per 128 bits | CACTI, `docs/energi-sram.md` |
+| 16 KiB SRAM, scaled to 7 nm | 230 fJ per 32 bits, 540 fJ per 128 bits | CACTI, `docs/sram-energy.md` |
 
 External sources (opened directly):
 

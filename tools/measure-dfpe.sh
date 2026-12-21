@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Energy of one node firing in the scalar dataflow cell (rtl/cell/df_pe.v,
-# stage 6 B, docs/pembanding.md) on ASAP7, with the method of
+# stage 6 B, docs/comparison.md) on ASAP7, with the method of
 # tools/measure-sys.sh: the loop graph of tb/tb_df_pe.v (20 firings an
 # iteration: ALU, copies, steers, a store) runs on the netlist, which must
 # give the RTL's checksum and no errors. Tokens loop back inside the cell

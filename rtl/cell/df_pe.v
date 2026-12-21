@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Scalar dataflow cell, stage 6 B (docs/pembanding.md): the "control cell"
+// Scalar dataflow cell, stage 6 B (docs/comparison.md): the "control cell"
 // that executes decision code as a graph. Measured on ASAP7 to price one
 // node firing; not yet joined to the router or the mesh.
 //

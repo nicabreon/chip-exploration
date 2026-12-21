@@ -5,7 +5,7 @@
 # host, whose printed checksum is the expected answer.
 # Output: target/bench/NAME.hex, NAME.dis, NAME.expect.
 # A NAME ending in -pf is bench/NAME-without-pf.c built with -DPREFETCH (the
-# prefetch hints of docs/memori-struktur.md); one ending in -amac is built
+# prefetch hints of docs/structured-memory.md); one ending in -amac is built
 # with -DPREFETCH -DAMAC; one ending in -walk with -DWALK (the walker, S1).
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -48,7 +48,7 @@ pub fn build(mesh: &Mesh, per_cell: usize, seed: u64) -> Workload {
     }
     Workload {
         name: "reduksi",
-        size: format!("{per_cell} elemen/sel"),
+        size: format!("{per_cell} elements/cell"),
         graph: g,
         expect: vec![(acc, C64::real(total))],
         tol: 0.0,

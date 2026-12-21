@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Linux 6.12 for the Rocket + walker SoC (docs/papan-rocket.md), with the
-# benchmarks of docs/memori-struktur.md in /root/bench: Buildroot (musl,
+# Linux 6.12 for the Rocket + walker SoC (docs/walker-board.md), with the
+# benchmarks of docs/structured-memory.md in /root/bench: Buildroot (musl,
 # initramfs, OpenSBI) from the configuration in fpga/rocket/. The images go to
 # the staging folder %TEMP%/litex-rocket/images, compared with the build.
 # images-nax/ is the same for the SoC with NaxRiscv: the same kernel and

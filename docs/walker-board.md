@@ -1,0 +1,465 @@
+# The walker on the board: 64-bit Rocket, DDR3, Linux
+
+## Question
+
+Step 5 in `docs/structured-memory.md` tested the walker in simulation, with an RV32I
+core and a DRAM model of our own making. Does the advantage hold on real hardware: a
+64-bit core that we did not make, real DDR3, and ordinary Linux?
+
+**Short answer:** yes, for hash table lookups. Handing a freshly built table to the
+walker and then doing 2,048 GETs takes 1.76 ms on average, against 8.89 ms for the
+best software on the same core: **5.0× faster**, with the same checksum. Without the
+handover cost, the GET part is 1.25 ms (7.1×). Beside an out-of-order core
+(NaxRiscv) the advantage is the same: 5.4–5.7×. The walker loses if the table changes
+more often than about once per 64–128 GETs. This holds for tables up to 8.5 MiB, the
+largest tested. For other work: following long chains 2.7–10.0×, summing embedding
+rows 2.4–5.4×. With a better way of reading the answers, hashget on a 544 KiB table
+becomes 7.2–8.1× on both cores ("Where the time of short work goes").
+
+**Correction.** The first version of this page used a bitstream whose batch mode
+answered about one in 1.4 million GETs wrongly. The cause and the fix are in
+"The wrong GETs". The numbers below were measured on the fixed bitstream, except
+where marked.
+
+All numbers on this page were measured on the board on 21 December 2026, except those
+marked as estimates. The raw data is in `results/board-rocket.txt` and
+`results/board-nax.txt`.
+
+## The system
+
+| Part | Contents |
+| --- | --- |
+| FPGA | Artix-7 XC7A200T-1 (Nexys Video), 50 MHz |
+| Core | Rocket RV64GC, one core, in-order; 16 KiB non-blocking data cache with 8 MSHRs; no L2 cache; 32-entry data TLB |
+| Memory | DDR3 512 MB through LiteDRAM, 8 banks |
+| Software | Linux 6.12, Buildroot (musl), all of it in RAM |
+| Walker | `rtl/ref/walker.v` with 8 contexts, unchanged except for one output (`d_sub`) |
+
+Rocket, LiteX, and LiteDRAM are other people's open projects. Ours are:
+- **`rtl/board/walker_litedram.v`:** the walker registers at 0x13000000, the bridge to
+  DRAM, and a meter of the DRAM accesses in flight. That meter is also shown on the
+  board's 8 LEDs.
+- **`rtl/board/walk_batch.v`:** batch mode. The CPU gives one command for a whole
+  array of GETs. This engine reads the keys and bucket numbers from memory, feeds the
+  walker, then writes the values back in order, through Rocket's DMA port, which is
+  coherent with the cache.
+- **`rtl/board/walk_clean.v`:** hands the table to the walker, that is, writes back
+  the table lines that are still in the CPU cache (see "Handing the table over").
+- **`tools/soc_nexys_walker.py`:** puts everything together in LiteX, plus JTAGBone,
+  a path from the PC to the board's memory through the programming cable.
+
+## Workload
+
+hashget from `docs/structured-memory.md`: the same table, keys, and checksum
+(`e4a2bc35`), 2,048 GETs. Only the GET part is measured.
+
+The software reference was made as strong as possible:
+- **Prefetch:** Rocket has no prefetch instruction. Its replacement is a load to
+  register x0, which does not stall the core with a non-blocking cache. This is shown
+  to work: consecutive misses fall from 1,346 ns to 584 ns per line when 8 are
+  requested at once (`bench/mlp.c`).
+- **2 MiB huge pages** (`-hp`): with 4 KiB pages, almost every miss on scattered data
+  is also a TLB miss, and that adds about 500–650 ns.
+
+## Results
+
+| 2,048 GETs | GETs only | Handover | Total | Against the best software |
+| --- | --- | --- | --- | --- |
+| hashget, 4 KiB pages (3 runs) | 11.7 ms | – | 11.7 ms | 0.8× |
+| hashget, huge page (3 runs) | 9.3 ms | – | 9.3 ms | 1.0× |
+| hashget AMAC, huge page (3 runs) | 10.7 ms | – | 10.7 ms | 0.8× |
+| **hashget prefetch, huge page** (best software, 20 runs) | **8.89 ms** (8.49–9.47) | – | **8.89 ms** | 1 |
+| walker, one command per GET through registers (5 runs) | 3.63 ms | 0.57 ms | 4.20 ms | 2.1× |
+| **walker, batch command** (20 runs) | **1.25 ms** (0.91–1.79) | 0.51 ms (0.39–1.28) | **1.76 ms** (1.32–2.94) | **5.0×** |
+
+The numbers are averages, including Linux interruptions (see below). In the 12 of the
+20 batch runs whose GETs were not interrupted, the average is 0.93 ms.
+
+AMAC is the best software in simulation, but on Rocket it loses to plain prefetch.
+
+### Where the speedup comes from
+
+Each time one obstacle was gone, the next one was measured before it was worked on
+(measured on the bitstream before the fix; an error that rare does not change the
+time):
+
+1. **One command per GET (3.94 ms).** One register write and one register read take
+   about 1,020 ns, or 51 cycles. On average the walker has only 1.4 DRAM accesses in
+   flight out of the 8 it can handle: it is waiting for the CPU.
+2. **Batch command (1.9–2.6 ms).** The CPU leaves the per-GET path. Concurrent
+   accesses rise to 2.2–2.9. The limit is now in the DRAM.
+3. **One DRAM port per bank (1.53 ms).** The LiteDRAM crossbar allows only one port to
+   use one bank at a time, so reads to different banks wait for each other. With
+   8 ports, one for each bank:
+
+| Data spread over all banks, chains of 8 nodes | 1 port | 8 ports |
+| --- | --- | --- |
+| Cycles per read | 10.4 | **4.0** |
+| Concurrent accesses (at most 8) | 2.3 | **7.1** |
+
+   The next limit is the number of walker contexts, which is 8.
+
+### Handing the table over
+
+The walker reads DRAM directly, so table lines that are still in the CPU cache and
+not yet written must be written back first. Rocket here has no command for that from
+an ordinary program.
+
+| Method, 8,192 nodes all just changed | Time | Stale values |
+| --- | --- | --- |
+| doing nothing (reference: the test is indeed sensitive) | – | about 360 per round |
+| reading 1 MiB of other data until the cache is displaced (old method) | 17.7 ms | 0 |
+| **walker command (`walk_clean.v`)** | **0.27 ms** | **0 in 700 rounds** |
+| the same command, 1–2,048 random nodes changed | 0.42 ms | 0 in 700 rounds |
+
+- **How it works:** reading a line through the coherent DMA port makes the cache write
+  that line back. What is expensive is reading the whole table that way. So this
+  module watches the CPU's memory port and keeps one bit per line: set when the line
+  is read into the cache, cleared when it is written back. Only lines whose bit is set
+  are read.
+- For hashget that is on average 595 of 9,216 lines, 0.41 ms without interruptions.
+  The cache holds only 256 lines; the rest are most probably lines that were once read
+  and then dropped without being written, and the module cannot see that.
+- **Its limits:** the watched region is 16 MiB and must be set before the table is
+  built; outside it every line is read. The memory must answer writes in order, as
+  LiteDRAM does.
+- **It costs** 564 LUTs and 8 block RAMs. The bits are divided over 8 banks, so
+  8 lines that need not be read are checked in one cycle.
+- The numbers in this table are from its first version, which watched 2 MiB with one
+  bank (376 LUTs, one block RAM). The 16 MiB version: 0.18 ms for 8,192 nodes all
+  changed, 0.41 ms for the random ones, 0 stale values in 1,400 rounds.
+
+### Linux interruptions
+
+The batch runs split into about 0.93 ms and 1.7 ms. The cause is the kernel tick:
+every 4 ms (250 Hz), the CPU is taken away for 0.5–0.7 ms (`bench/jitter.c`), which is
+long because the core runs at only 50 MHz. A 1 ms run is sometimes hit, sometimes not.
+So compare the average of many runs, not one short run.
+
+### Size and timing
+
+| Build | LUT | Setup slack |
+| --- | --- | --- |
+| Rocket only | 38,992 | 0.88 ns |
+| + walker, meter, JTAGBone | 41,026 | 1.07 ns |
+| + batch command | 42,154 | 0.07 ns |
+| + one DRAM port per bank | 42,925 | 0.34 ns |
+| + table handover, fix for the wrong GETs | 43,424 | 0.47 ns |
+| + 16 MiB watched region | 43,550 | 0.19 ns |
+| + row summer | 43,925 | 0.33 ns |
+
+- `walker_litedram` before the row summer was added is 4,185 LUTs, 9.6% of the design
+  (after it, 4,587): walker 1,046, batch command 731, handover 564, and the rest is
+  the DRAM bridge, registers, and meter. Rocket itself is 35,288. With NaxRiscv:
+  36,603 LUTs, slack 1.20 ns.
+- In the batch build, the longest path is in Rocket's floating-point divider, not in
+  the walker. The ups and downs of the slack come from placement.
+
+## Beside an out-of-order core
+
+An out-of-order core can go on with other instructions while it waits for memory, so
+perhaps it does not need a walker. To test that, Rocket was replaced with
+[NaxRiscv](https://github.com/SpinalHDL/NaxRiscv) (RV64GC, 2-instruction decode,
+ROB 64), on the same board, clock, kernel, program, and walker. What is compared is
+**the walker against the best software on the same core**.
+
+| 2,048 GETs, average | Rocket | NaxRiscv, default | NaxRiscv, 8 misses |
+| --- | --- | --- | --- |
+| plain hashget, huge page (20 runs) | 9.46 ms | 8.52 ms | 8.56 ms |
+| best software, prefetch distance tuned (15 runs) | 8.79 ms | 7.75 ms | 7.71 ms |
+| walker batch command + handover (20 runs) | 1.61 ms | 1.44 ms | 1.36 ms |
+| **Speedup due to the walker** | **5.5×** | **5.4×** | **5.7×** |
+| 95% range | 4.8–6.3 | 4.9–6.0 | 5.2–6.3 |
+
+- **The walker's advantage holds.** The difference between the three columns is smaller
+  than their uncertainty, so do not read it as "larger on out-of-order".
+- **Changing the core speeds up only its software, by 1.13–1.14×.** The suspected
+  reason: the address of the next node is known only after the previous node has
+  arrived, and out-of-order execution cannot skip over that. This has not yet been
+  tested separately.
+- **Not because its cache is restricted.** The default NaxRiscv waits for at most 2
+  lines at once. Raised to 8 (`fpga/rocket/nax-refill8.scala`), lines that do not
+  depend on each other fall from 587 to 424 ns per line (`bench/mlp.c`), but hashget
+  hardly changes. On both cores, the coherence hub limits line reads to 4 at once.
+- **The prefetch distance was tuned in each configuration** (1–16 GETs ahead; AMAC 2–16
+  slots). The best is 2 on Rocket and 3 on NaxRiscv, only 0.5–3% faster than the 4 used
+  in the "Results" table. The Rocket numbers here were measured again in the same way,
+  so they differ slightly from the 5.0× above.
+- **Size:** NaxRiscv 28,412 LUTs (8 misses: 29,170), `walker_litedram` 3,864.
+
+**What had to change in the walker.** NaxRiscv's hub allows the CPU to write to a line
+it still holds without reading memory again. `walk_clean.v` recognises dirty lines from
+the memory reads, so such a write is not seen and the table can be stale. With the
+parameter `UPGRADE = 1`, the bit of a line stays set after it has been cleaned. The
+cost: after a small change, the handover takes 1.06 ms, on Rocket 0.44 ms. For hashget
+both are about 0.5 ms.
+
+**The check:** 149.7 million GETs on both NaxRiscvs, 0 wrong, and 880 handovers,
+0 stale values (without the handover: 17,154 stale values in 40 rounds).
+`tools/test-nax-dma.sh` simulates the core on its own with its DMA port.
+
+The raw data is in `results/board-nax.txt`.
+
+## When the walker wins, and when it does not
+
+`bench/sweep.c` repeats hashget for 33 points (table size, chain length, key pattern,
+number of GETs per batch), 12 times per point. The software used at each point is the
+fastest of five: plain, prefetch 2, 4, or 8 GETs ahead, and AMAC. The speedup includes
+the handover of the whole freshly built table, except in the "GETs only" columns or
+rows.
+
+The first sweep showed the walker losing badly for tables above 2 MiB, because
+`walk_clean.v` at that time watched only 2 MiB and read the rest line by line. After
+its region was widened to 16 MiB, that loss was gone.
+
+**Table size** (2 nodes per bucket on average, 2,048 GETs, skewed keys;
+2 MiB → 16 MiB):
+
+| Table | Rocket, GETs only | NaxRiscv, GETs only | Rocket | NaxRiscv |
+| --- | --- | --- | --- | --- |
+| 4 KiB | 2.7× | 3.3× | 2.6× → 2.6× | 3.0× → 3.0× |
+| 17 KiB | 3.9× | 5.3× | 3.0× → 3.1× | 3.8× → 4.0× |
+| 68 KiB | 4.7× | 6.6× | 4.1× → 4.1× | 5.9× → 5.0× |
+| 272 KiB | 6.0× | 8.2× | 4.8× → 5.2× | 5.4× → 6.4× |
+| 544 KiB | 6.9× | 8.5× | 4.8× → 5.9× | 5.9× → 6.5× |
+| 1.1 MiB | 7.1× | 9.5× | 4.6× → 5.6× | 5.5× → 6.9× |
+| 2.1 MiB | 6.6× | 10.7× | 3.2× → 5.5× | 2.9× → 7.4× |
+| 4.3 MiB | 8.2× | 10.6× | **0.55×** → 6.0× | **0.45×** → 7.2× |
+| 8.5 MiB | 8.7× | 11.4× | **0.23×** → 5.8× | **0.17×** → 6.6× |
+
+| Handover time | Rocket | NaxRiscv |
+| --- | --- | --- |
+| 544 KiB | 0.31 ms → 0.18 ms | 0.39 ms → 0.25 ms |
+| 2.1 MiB | 1.5 ms → 0.24 ms | 1.7 ms → 0.31 ms |
+| 4.3 MiB | 14.1 ms → 0.38 ms | 17.0 ms → 0.36 ms |
+| 8.5 MiB | 39.1 ms → 0.55 ms | 47.6 ms → 0.55 ms |
+
+**Chain length** (16,384 nodes, 2,048 GETs, 16 MiB region):
+
+| Nodes read per GET | 1.4 | 2.0 | 3.2 | 4.6 | 8.7 | 15 | 29 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Rocket | 3.4× | 4.2× | 5.4× | 8.4× | 9.9× | 12.2× | 12.8× |
+| NaxRiscv | 4.6× | 5.5× | 7.0× | 8.4× | 10.6× | 11.6× | 12.1× |
+
+**GETs per batch** (544 KiB table, handed over again before each batch, 16 MiB
+region):
+
+| GETs | 16 | 64 | 128 | 256 | 512 | 2,048 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Rocket | **0.24×** | **0.61×** | 1.4× | 1.8× | 3.8× | 5.9× |
+| NaxRiscv | **0.14×** | **0.46×** | 1.3× | 2.6× | 3.8× | 7.8× |
+| Rocket, GETs only | 1.5× | 2.9× | 3.3× | 4.4× | 6.0× | 6.8× |
+
+- **With 2,048 GETs per table change, the walker wins at every size** from 4 KiB to
+  8.5 MiB: 2.0–12.8×. The longer the chains, the larger the win.
+- **The walker loses if the table changes often.** The break-even is between 64 and 128
+  GETs per change for a 544 KiB table (with the 2 MiB region: 128–256). For the 4.3 and
+  8.5 MiB tables the estimate is 100–190 GETs, previously 4,000–15,000.
+- **A table that does not change needs no handover**, so the "GETs only" row applies:
+  the walker is ahead from batches of 16 GETs onwards.
+- **Small tables that fit in the cache win too**, although the initial guess was that
+  they would lose. The CPU needs about 1 us (50 cycles) per GET even when the data is in
+  the cache, while the walker works on 8 at once. **This depends strongly on the 50 MHz
+  clock:** at a high clock the cache speeds up with it and DRAM does not, so there the
+  advantage for small tables is probably gone.
+- **The key pattern has little effect:** uniform keys 2.0–8.3×, skewed keys
+  2.6–7.4×.
+- **Precision:** the same point (544 KiB, 2,048 GETs) was measured three times in each
+  configuration, and the results differ by up to 19%. Do not read meaning into
+  differences that small in the tables.
+- **The check:** all checksums match the PC. Tables above 2 MiB were rebuilt with new
+  values and handed over 384 times without a stale value being used. On this 16 MiB
+  bitstream `cleandiag` found 0 stale values in 2,800 handovers, and `walkstress`
+  0 wrong in 171.6 million GETs.
+
+The full tables: `tools/sweep-table.py`, from `results/board-sweep.txt` (2 MiB,
+including NaxRiscv with 8 misses) or `results/board-sweep-16m.txt`.
+
+## Other workloads: embedding and long chains
+
+Hashget is only one kind of work. `bench/sweep.c` now also tests two others, in the same
+way: 12 repeats per point, against the fastest software on the same core. Both of these
+tables use the better way of reading the answers ("Where the time of short work goes");
+the raw data is in `results/board-sweep-read.txt`.
+
+**Embedding** (groups `e` and `f`): summing 16 numbers from one table row, 2,048 random
+rows per batch. The old walker could not do this, because it fetches only one value. It
+now has a row-summing mode (`SUM = 1` in `rtl/ref/walker.v`), at a cost of about
+370 LUTs. The speedup is written without / with the handover:
+
+| Table, uniform rows | Rocket: software → walker | | NaxRiscv | |
+| --- | --- | --- | --- | --- |
+| 16 KiB | 1.48 → 0.34 us | 4.4× / 3.7× | 0.94 → 0.29 us | 3.2× / 2.4× |
+| 256 KiB | 1.62 → 0.34 us | 4.8× / 3.7× | 1.79 → 0.23 us | 7.7× / 5.1× |
+| 1 MiB | 1.65 → 0.34 us | 4.9× / 3.9× | 1.85 → 0.22 us | 8.5× / 5.4× |
+| 4 MiB | 1.64 → 0.32 us | 5.1× / 3.5× | 1.89 → 0.22 us | 8.6× / 4.2× |
+| 8 MiB | 1.83 → 0.35 us | 5.3× / 2.9× | 1.87 → 0.24 us | 7.9× / 3.8× |
+
+**Chains** (groups `l` and `m`): 65,536 nodes of 64 bytes in random order, cut into
+several chains; each chain is followed to its last node. Time per node, speedup with the
+handover:
+
+| Chains at once | Rocket: software → walker | | NaxRiscv | |
+| --- | --- | --- | --- | --- |
+| 1 | 1.35 → 0.49 us | 2.7× | 1.46 → 0.49 us | 3.0× |
+| 2 | 0.86 → 0.25 us | 3.4× | 0.75 → 0.25 us | 3.0× |
+| 4 | 0.80 → 0.13 us | 5.8× | 0.75 → 0.13 us | 5.5× |
+| 8 | 0.80 → 0.08 us | 9.8× | 0.75 → 0.08 us | 9.4× |
+| 64 | 0.80 → 0.08 us | 9.8× | 0.75 → 0.08 us | 9.4× |
+| 1,024 | 0.83 → 0.08 us | 9.9× | 0.78 → 0.08 us | 9.6× |
+
+- **Chains: 2.7–3.4× for one or two chains, 8.2–10.0× from 8 chains onwards.** With one
+  chain nothing can be done concurrently, so that 2.7–3.0× comes purely from the shorter
+  path to DRAM. The rest comes from 8 traversals at once.
+- **Embedding: the advantage is smaller**, 2.8–3.9× on Rocket and 2.4–5.4× on NaxRiscv
+  with the handover (without: 3.8–5.8× and 3.2–8.6×). The addresses are known from the
+  start, so prefetch works well.
+- **Embedding tables rarely change while in use**, so the numbers without the handover
+  are closer to real use.
+- **The walker has a floor: in the first measurement about 0.5 us per operation on
+  Rocket and 0.3 us on NaxRiscv**, whether the work is one embedding row or a chain of
+  1.4–4.6 nodes. In simulation, with a faster mock AXI memory, one row takes 5 cycles;
+  on the board 14–28 cycles. The reason is in "Where the time of short work goes".
+- **The reference software was strengthened.** `mix` is AMAC with fewer checks per node.
+  For chains it is the fastest, except for one chain. For hashget it wins on Rocket for
+  large tables and long chains, and on NaxRiscv only for long chains. As a result the
+  hashget range of the previous section drops slightly: 1.9–11.3×, not 2.0–12.8× (with
+  the better way of reading 3.0–11.2×). For the 544 KiB table, the size used in the
+  "Results" table, it changes nothing.
+- **The check:** 130 points, all checksums match the PC; 171.7 million GETs without a
+  wrong one, 2,800 handovers without a stale value.
+
+### Where the time of short work goes
+
+`bench/walkfloor.c` takes one batch of 2,048 GETs apart (without changing the RTL).
+Median of 40 repeats, us per GET; embedding 1 MiB and hashget 544 KiB:
+
+| Part | Embedding, Rocket | Embedding, NaxRiscv | Hashget, Rocket | Hashget, NaxRiscv |
+| --- | --- | --- | --- | --- |
+| Everything, as in `sweep` | 0.45 | 0.31 | 0.48 | 0.36 |
+| Walker only, CPU idle | 0.22 | 0.23 | 0.35 | 0.35 |
+| Walker only, query list not in the CPU cache | 0.17 | 0.15 | 0.33 | 0.33 |
+| CPU only: reading and summing the answers | 0.27 | 0.16 | 0.26 | 0.16 |
+| CPU only, answers already in the cache | 0.22 | 0.12 | 0.22 | 0.12 |
+| Everything, CPU checks progress per group | 0.42 | 0.24 | 0.42 | 0.36 |
+| The same, plus prefetch of the answers | 0.38 | 0.26 | 0.40 | 0.36 |
+
+- **The original suspicion, the CPU's coherent port, is only a small part of it.** A
+  query list that is still dirty in the CPU cache adds 0.02–0.08 us. Fetching the key
+  list, which is not used for embedding, adds 0.02–0.05 us.
+- **On Rocket the CPU itself is as slow as the walker.** Summing the answers for the
+  checksum takes 11 cycles per GET even when the data is already in the cache, and 13
+  when it is not yet. This is a cost of the test, and the reference software pays it
+  too.
+- **The two do not overlap enough.** The embedding total on Rocket (0.45 us) is almost
+  equal to the sum of the two parts (0.49 us), although it could approach the longer one
+  (0.27 us). The way the answers are read also matters: checking progress per group
+  lowers it to 0.38–0.42 us on Rocket and from 0.31 to 0.24 us on NaxRiscv. The
+  remaining difference on Rocket is not yet explained.
+- **For hashget on NaxRiscv it is the walker that limits** (0.35 of 0.36 us), with
+  7.3 DRAM reads in flight out of at most 8.
+
+The raw data is in `results/board-floor.txt`.
+
+**The results after the improvement.** `sweep` now reads the answers per group, with or
+without prefetch, and uses the faster of the two. The bitstream is the same. Speedup
+with the handover, before → after:
+
+| Work | Rocket | NaxRiscv |
+| --- | --- | --- |
+| Embedding, 16 KiB–8 MiB | 2.1–2.9× → 2.8–3.9× | 1.6–4.5× → 2.4–5.4× |
+| Hashget 544 KiB | 5.7–6.1× → 7.3–8.1× | 6.7–7.4× → 7.2–7.7× |
+| Hashget, all sizes and chains | 1.9–10.0× → 3.0–10.0× | 2.5–11.3× → 3.2–11.2× |
+| Chains, 8 or more | 7.8–9.8× → 8.3–10.0× | 8.2–10.1× → 8.2–9.6× |
+
+Chains do not change because they have only a few answers. A batch of 64 GETs on Rocket
+now breaks even (0.99×), previously 0.54×. The tables in "Results" and "When the walker
+wins, and when it does not" still use the old way, so their numbers for hashget are
+lower than the ones here.
+
+## The wrong GETs
+
+The first batch bitstream answered "not there" for 64 of 88.8 million GETs, although
+the key was there. Repeated on its own, the same GET was right.
+- **Pattern:** the ones recorded were always the first GET of a line of keys (its number
+  a multiple of 16), whatever the CPU was doing.
+- **Cause:** Vivado put two small buffers in `walk_batch.v` into block RAM. A word read
+  exactly while it is being written can come out with its old contents, so the walker
+  looked for the wrong key. Vivado warned about it (Synth 8-6430) and we missed it. RTL
+  simulation cannot show it.
+- **Fix:** those buffers are forced into distributed RAM, and `tools/rocket-soc.sh`
+  rejects a bitstream if that warning appears again for the walker part.
+- **Evidence:** 154.9 million GETs on the new bitstream in two boots, 0 wrong
+  (`bench/walkstress.c`). At the old rate there should have been about 112.
+
+The ordinary checksum tests are too short for this: one round of 27 tests contains only
+about 6,000 batch GETs.
+
+## Limits
+
+- **The walker wins only if there are enough GETs** for each table change (see "When the
+  walker wins, and when it does not").
+- **The table must be contiguous in physical memory** (one huge page, or several in
+  sequence), because the walker uses physical addresses. The CPU must not change the
+  table while the walker is working.
+- **Energy has not yet been measured.** A speedup does not automatically mean a saving:
+  the walker reads DRAM more often than the CPU, because it has no cache.
+- **Both cores tested are small and have no L2.** A much larger out-of-order core can
+  work on several GETs at once, so the walker's advantage could shrink.
+- **Three kinds of workload**, all of our own making: hash tables (all keys present),
+  chains, and embedding rows.
+- **50 MHz.** What matters is the ratio, not the milliseconds. At a high clock, DRAM is
+  further away in cycles and the ratio could change.
+
+## Learned along the way
+
+- **Rocket's 64-bit MMIO bus.** Reading one 32-bit register turned out to read its
+  paired register as well. Because reading a walker result removes it from the queue,
+  the first program hung the bus. All result accesses are now 64-bit.
+- **The time must be read before stopping the counters.** The counters' system call adds
+  about 0.7 ms if it is measured along. The `cycles` column in the raw results still
+  includes it, so `ns` is the one used.
+- **Read the tool's warnings, and test for a long time.** An error of one per 1.4 million
+  only shows after tens of millions of GETs, although the warning had been in the log
+  since the first build.
+- **Check the image that is sent.** The results of 18 December were withdrawn because
+  what had been sent turned out to be an old image. Every copy is now compared byte by
+  byte.
+- **Linux over JTAG.** Over the serial port, sending takes 231 seconds; over JTAG 39
+  seconds. Part of the data sent is read back and compared.
+
+## How to repeat it
+
+What is needed outside this repository:
+- Vivado on Windows, and LiteX in `~/litex` with `fpga/rocket/litex.patch`
+  (LiteX `0795032fc`, LiteDRAM `17c5b51`, litex-boards `9a5961a6`).
+- Rocket with a non-blocking cache: rocket-chip `4f19770` with the LiteX changes
+  (`update.sh` in pythondata-cpu-rocket) and
+  `fpga/rocket/LitexConfig_linuxnb.scala`. The resulting Verilog is copied to
+  `generated-src` in pythondata-cpu-rocket.
+- Buildroot `a2aacc42` in `~/litex/buildroot`.
+- For NaxRiscv: NaxRiscv `9f452d5` in `verilog/ext/NaxRiscv` of
+  pythondata-cpu-naxriscv, with SpinalHDL `c3626570` and rvls `db0e5acb` in its
+  `ext/`, and Java 17 and `sbt` in PATH.
+
+| Step | Command | Time |
+| --- | --- | --- |
+| Simulation of the board walker, including 29 planted faults | `tools/test-walker-board.py` | 2 minutes |
+| Bitstream | `tools/rocket-soc.sh` | ±14 minutes |
+| NaxRiscv bitstream | `CPU=naxriscv SOC=nax tools/rocket-soc.sh`; 8 misses: `SOC=nax8` and `CPU_ARGS="--scala-file gen.scala --scala-file $PWD/fpga/rocket/nax-refill8.scala"` | ±10 minutes |
+| Simulation of NaxRiscv with its DMA port | `SOC=nax tools/test-nax-dma.sh` | half a minute |
+| Linux + programs | `tools/rocket-linux.sh` | 1–2 minutes if it has been built before |
+| Boot and test (Windows, from `%TEMP%\litex-rocket`) | `powershell -File board-boot.ps1 -Bit board-clean.bit -Commands cmds.txt` | ±2.5 minutes |
+| The same, with NaxRiscv | add `-Images images-nax`, `-Bit board-nax.bit` | ±2.5 minutes |
+| Send a small program to the running Linux | `python board-send.py COM3 1000000 console.log -f FILE -c 'COMMAND'` | a few seconds |
+| Sweep of size, chains, batches (on the board) | `echo 16 > /proc/sys/vm/nr_hugepages; /root/bench/sweep 12` | 1 minute |
+| Embedding and chains (on the board) | `/root/bench/sweep 12 ef`, `/root/bench/sweep 12 lm` | 2 minutes |
+| Long tests on the board | `/root/bench/walkstress 15`, `/root/bench/cleandiag 700 hp` | 1–2 minutes |
+
+These steps were tried from start to finish on 21 December 2026, except generating
+Rocket and setting up LiteX and Buildroot. The bitstream `board-clean.bit` (2 MiB
+watched region) and the Linux image were built from these scripts. All 27 tests on the
+board gave the right checksum and times on a par with the tables above.
+
+`cmds.txt` need only contain `/root/bench/run.sh`. Only the FPGA configuration memory
+and the DDR3 are written. The flash and the SD card are not touched.

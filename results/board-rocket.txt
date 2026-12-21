@@ -1,5 +1,5 @@
 # Rocket RV64GC (one core, 16 KiB L1 data cache, 8 MSHRs, no L2) + walker on the
-# Nexys Video, 50 MHz, DDR3, Linux 6.12, 2026-12-21. How: docs/papan-rocket.md.
+# Nexys Video, 50 MHz, DDR3, Linux 6.12, 2026-12-21. How: docs/walker-board.md.
 # ns = time of the measured region (time CSR, 2 us steps); cycles and instret are
 # perf counters, which also cover the system calls that start and stop them.
 # hashget: 2048 GETs. hashget-walk and -batch: ns leaves out handing the table
@@ -99,7 +99,7 @@ WALK table 80c00000, handed over in 408000 ns (596 of 9216 lines read), meter: 1
 e4a2bc35 cycles 201638 instret 81195 ns 3616000
 WALK table 80c00000, handed over in 410000 ns (587 of 9216 lines read), meter: 178704 cycles, reads in flight x100 141
 
-## first boot: the software programs (3 runs each; the table in docs/papan-rocket.md)
+## first boot: the software programs (3 runs each; the table in docs/walker-board.md)
 chase 28348 30420 28266 | hashget 11748 11594 11808 | hashget-pf 11016 13518 10964
 hashget-amac 15508 15820 14600 | hashget-hp 9026 9072 9754 | hashget-pf-hp 8478 14248 8594
 hashget-amac-hp 10948 10136 10932   (us; all checksums ok)

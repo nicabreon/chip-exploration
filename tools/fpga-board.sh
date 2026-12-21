@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Stage 4 on the Nexys Video (docs/papan.md), run from WSL with Vivado on
+# Stage 4 on the Nexys Video (docs/cell-board.md), run from WSL with Vivado on
 # the Windows side.
 #
 #   tools/fpga-board.sh build    image of the AI layer on a P x P mesh, then
