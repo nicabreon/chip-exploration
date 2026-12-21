@@ -5,14 +5,19 @@ is cheap (about one add), while the machinery that decides, for every
 operation, which data to use and where the result goes is expensive. So are
 long trips across the die and off-chip to DRAM.
 
-The repository is named after what came out of it: a **memory-side walker**, a
-small unit beside the DRAM controller that is told the shape of a data
-structure once and then follows hash chains and lists, or sums table rows, for
-many requests. On an FPGA board running Linux it answers hash lookups in a
-544 KiB table 7.2–8.1× faster than the best software on the same core,
-handing the table over included
-([docs/papan-rocket.md](docs/papan-rocket.md), in Indonesian). Its energy on
-the board has not been measured.
+This repository explores chip concepts: build an idea, measure it, then keep
+or drop it. The final concept has not been found yet. So far:
+
+- **A sea of small cells** without a central CPU: works on an FPGA, but
+  dropped, because its dataflow cells used 2.8–3.7× the energy of a simple
+  in-order core.
+- **A memory-side walker**, the current candidate: a small unit beside the
+  DRAM controller that is told the shape of a data structure once and then
+  follows hash chains and lists, or sums table rows, for many requests. On an
+  FPGA board running Linux it answers hash lookups in a 544 KiB table
+  7.2–8.1× faster than the best software on the same core, handing the table
+  over included ([docs/papan-rocket.md](docs/papan-rocket.md), in Indonesian).
+  Its energy on the board has not been measured.
 
 - **Report:** [docs/report.md](docs/report.md) (English).
 - **How to check every number:** [VERIFY.md](VERIFY.md).

@@ -10,7 +10,7 @@
   stages in `README.md`); do not build features ahead of the gate they wait on.
 - **Checks run locally**; their results go in the commit message. No CI.
 - **Commits:** commit after each finished step. The remote is the public
-  repository `nicabreon/memory-side-walker`; push only with the owner's word.
+  repository `nicabreon/chip-exploration`; push only with the owner's word.
 - **Licence:** Apache-2.0. Every new source file starts with
   `SPDX-License-Identifier: Apache-2.0` (after the shebang line).
 - **`target/` is never committed.** Measurement outputs that back a claim
