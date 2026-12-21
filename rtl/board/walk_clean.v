@@ -18,6 +18,13 @@
 // - our bit is cleared before our read is sent, so a line the CPU fetches
 //   after our probe sets it again; a set wins over a clear;
 // - a clear may be dropped at any time (when two come together one is).
+// UPGRADE = 1 is for hubs that let a cache write to a line it holds shared
+// without reading memory again (SpinalHDL's Hub, used by NaxRiscv; Rocket's
+// broadcast hub always reads). There the third rule fails, so a line keeps its
+// bit when we read it: every read sets the bit, also a short one, and it comes
+// after the write-back that our probe causes. The bit goes when the line is
+// written back for another reason. Cleaning the same range again then reads
+// the same lines again.
 // The memory must answer writes in the order it took them (LiteDRAM does): at the
 // end the module waits for as many answers as writes were on their way.
 // Lines outside the region have no bit and are always read.
@@ -33,7 +40,8 @@
 // The CPU must have finished its writes to the range (fence) and make no new
 // ones until todo is 0; it may read it.
 module walk_clean #(
-    parameter RW = 15                   // log2(lines in the region): 2 MiB
+    parameter RW = 15,                  // log2(lines in the region): 2 MiB
+    parameter UPGRADE = 0               // the hub grants writes without a memory read
 ) (
     input  wire        clk,
     input  wire        rst,
@@ -67,7 +75,7 @@ module walk_clean #(
     reg             ar_q, aw_q, b_q;
     reg  [25:0]     ar_l, aw_l;
     always @(posedge clk) begin
-        ar_q <= !rst && m_ar && m_ar_line;
+        ar_q <= !rst && m_ar && (m_ar_line || UPGRADE != 0);
         aw_q <= !rst && m_aw;
         b_q <= !rst && m_b;
         ar_l <= m_ar_addr[31:6];
@@ -142,7 +150,7 @@ module walk_clean #(
             s1_v <= do_rd || (s1_v && !s1_go);
             if (s1_go && hit) begin
                 rq_v <= 1'b1;
-                rq_c <= 1'b0;
+                rq_c <= UPGRADE != 0;   // 1: nothing to clear
                 rq_l <= s1_l;
             end else if (send) rq_v <= 1'b0;
             if (do_clr) rq_c <= 1'b1;

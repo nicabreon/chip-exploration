@@ -11,7 +11,7 @@ dan Linux biasa?
 dibangun ke walker lalu mengerjakan 2.048 GET makan rata-rata 1,76 ms, lawan
 8,89 ms untuk perangkat lunak terbaik di inti yang sama: **5,0× lebih cepat**,
 dengan checksum yang sama. Tanpa ongkos serah-terima, bagian GET-nya 1,25 ms
-(7,1×).
+(7,1×). Di samping inti *out-of-order* (NaxRiscv) keunggulannya sama: 5,4–5,7×.
 
 **Koreksi.** Versi pertama halaman ini memakai bitstream yang mode borongannya
 salah menjawab sekitar satu dari 1,4 juta GET. Penyebab dan perbaikannya ada di
@@ -19,7 +19,8 @@ salah menjawab sekitar satu dari 1,4 juta GET. Penyebab dan perbaikannya ada di
 kecuali yang ditandai.
 
 Semua angka di halaman ini diukur di papan pada 21 Desember 2026, kecuali yang
-ditandai perkiraan. Mentahnya ada di `results/board-rocket.txt`.
+ditandai perkiraan. Mentahnya ada di `results/board-rocket.txt` dan
+`results/board-nax.txt`.
 
 ## Sistemnya
 
@@ -144,6 +145,52 @@ bandingkan rata-rata banyak uji, jangan satu uji pendek.
 - Pada build borongan, jalur terpanjang ada di pembagi bilangan pecahan
   Rocket, bukan di walker. Naik-turunnya sisa waktu berasal dari penempatan.
 
+## Di samping inti *out-of-order*
+
+Inti *out-of-order* bisa meneruskan instruksi lain sambil menunggu memori, jadi
+mungkin ia tidak butuh walker. Untuk mengujinya, Rocket diganti
+[NaxRiscv](https://github.com/SpinalHDL/NaxRiscv) (RV64GC, dekode 2 instruksi,
+ROB 64), di papan, clock, kernel, program, dan walker yang sama. Yang
+dibandingkan adalah **walker lawan perangkat lunak terbaik di inti yang sama**.
+
+| 2.048 GET, rata-rata | Rocket | NaxRiscv, bawaan | NaxRiscv, 8 miss |
+| --- | --- | --- | --- |
+| hashget biasa, huge page (20 uji) | 9,46 ms | 8,52 ms | 8,56 ms |
+| perangkat lunak terbaik, jarak prefetch disetel (15 uji) | 8,79 ms | 7,75 ms | 7,71 ms |
+| walker borongan + serah-terima (20 uji) | 1,61 ms | 1,44 ms | 1,36 ms |
+| **Percepatan karena walker** | **5,5×** | **5,4×** | **5,7×** |
+| rentang 95% | 4,8–6,3 | 4,9–6,0 | 5,2–6,3 |
+
+- **Keunggulan walker bertahan.** Selisih antara ketiga kolom lebih kecil dari
+  ketidakpastiannya, jadi jangan dibaca sebagai "lebih besar di out-of-order".
+- **Mengganti inti hanya mempercepat perangkat lunaknya 1,13–1,14×.** Dugaan
+  sebabnya: alamat simpul berikutnya baru diketahui setelah simpul sebelumnya
+  datang, dan eksekusi *out-of-order* tidak bisa melompati itu. Ini belum diuji
+  tersendiri.
+- **Bukan karena cache-nya dibatasi.** NaxRiscv bawaan menunggu paling banyak 2
+  baris sekaligus. Dinaikkan ke 8 (`fpga/rocket/nax-refill8.scala`), baris yang
+  tidak saling bergantung turun dari 587 ke 424 ns per baris (`bench/mlp.c`),
+  tetapi hashget hampir tidak berubah. Di kedua inti, hub koherensinya
+  membatasi pembacaan baris di 4 sekaligus.
+- **Jarak prefetch disetel di tiap konfigurasi** (1–16 GET di depan; AMAC 2–16
+  slot). Yang terbaik 2 di Rocket dan 3 di NaxRiscv, hanya 0,5–3% lebih cepat
+  dari 4 yang dipakai di tabel "Hasil". Angka Rocket di sini diukur ulang
+  dengan cara yang sama, jadi sedikit berbeda dari 5,0× di atas.
+- **Ukuran:** NaxRiscv 28.412 LUT (8 miss: 29.170), `walker_litedram` 3.864.
+
+**Yang harus diubah di walker.** Hub NaxRiscv mengizinkan CPU menulis ke baris
+yang masih dipegangnya tanpa membaca memori lagi. `walk_clean.v` mengenali baris
+kotor dari pembacaan memori, jadi tulisan seperti itu tidak terlihat dan tabel
+bisa basi. Dengan parameter `UPGRADE = 1`, bit sebuah baris tetap menyala setelah
+dibersihkan. Ongkosnya: setelah perubahan kecil, serah-terima 1,06 ms, di Rocket
+0,44 ms. Untuk hashget keduanya sekitar 0,5 ms.
+
+**Pemeriksaannya:** 149,7 juta GET di kedua NaxRiscv, 0 yang salah, dan 880
+serah-terima, 0 nilai basi (tanpa serah-terima: 17.154 nilai basi dari 40
+putaran). `tools/test-nax-dma.sh` menyimulasikan intinya sendiri dengan port DMA-nya.
+
+Data mentahnya di `results/board-nax.txt`.
+
 ## GET yang salah
 
 Bitstream borongan yang pertama menjawab "tidak ada" untuk 64 dari 88,8 juta
@@ -172,8 +219,9 @@ sekitar 6.000 GET borongan.
   boleh mengubah tabel selama walker bekerja.
 - **Energi belum diukur.** Percepatan tidak otomatis berarti hemat: walker
   membaca DRAM lebih sering daripada CPU, karena ia tidak punya cache.
-- **Pembandingnya inti *in-order* tanpa L2.** Inti *out-of-order* bisa menumpuk
-  miss sendiri, jadi keunggulan walker bisa mengecil.
+- **Kedua inti yang diuji kecil dan tanpa L2.** Inti *out-of-order* yang jauh
+  lebih besar bisa mengerjakan beberapa GET sekaligus, jadi keunggulan walker
+  bisa mengecil.
 - **Satu beban kerja, satu ukuran tabel.**
 - **50 MHz.** Yang berarti perbandingannya, bukan milidetiknya. Di clock tinggi,
   DRAM lebih jauh dalam hitungan siklus dan perbandingannya bisa berubah.
@@ -204,13 +252,19 @@ Yang diperlukan di luar repositori ini:
   `fpga/rocket/LitexConfig_linuxnb.scala`. Verilog hasilnya disalin ke
   `generated-src` di pythondata-cpu-rocket.
 - Buildroot `a2aacc42` di `~/litex/buildroot`.
+- Untuk NaxRiscv: NaxRiscv `9f452d5` di `verilog/ext/NaxRiscv` milik
+  pythondata-cpu-naxriscv, dengan SpinalHDL `c3626570` dan rvls `db0e5acb` di
+  `ext/`-nya, serta Java 17 dan `sbt` di PATH.
 
 | Langkah | Perintah | Waktu |
 | --- | --- | --- |
 | Simulasi walker papan, termasuk 17 kesalahan sengaja | `tools/test-walker-board.py` | setengah menit |
 | Bitstream | `tools/rocket-soc.sh` | ±14 menit |
+| Bitstream NaxRiscv | `CPU=naxriscv SOC=nax tools/rocket-soc.sh`; 8 miss: `SOC=nax8` dan `CPU_ARGS="--scala-file gen.scala --scala-file $PWD/fpga/rocket/nax-refill8.scala"` | ±10 menit |
+| Simulasi NaxRiscv dengan port DMA-nya | `SOC=nax tools/test-nax-dma.sh` | setengah menit |
 | Linux + program | `tools/rocket-linux.sh` | 1–2 menit kalau sudah pernah |
 | Boot dan uji (Windows, dari `%TEMP%\litex-rocket`) | `powershell -File board-boot.ps1 -Bit board-clean.bit -Commands cmds.txt` | ±2,5 menit |
+| Sama, dengan NaxRiscv | tambah `-Images images-nax`, `-Bit board-nax.bit` | ±2,5 menit |
 | Kirim program kecil ke Linux yang sedang jalan | `python board-send.py COM3 1000000 console.log -f FILE -c 'PERINTAH'` | beberapa detik |
 | Uji lama di papan | `/root/bench/walkstress 15`, `/root/bench/cleandiag 700 hp` | 1–2 menit |
 

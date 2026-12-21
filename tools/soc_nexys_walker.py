@@ -11,6 +11,9 @@
 # - JTAGBone: the PC as a bus master over the programming cable. Rocket keeps
 #   DRAM off the main bus, so addresses from 0x80000000 go through the CPU's
 #   coherent DMA port and the others to the main bus.
+# The CPU is Rocket (--cpu-type rocket, in order) or NaxRiscv (--cpu-type
+# naxriscv, out of order), with the same address map except the CLINT and PLIC,
+# so the same programs run on both.
 # Takes the options of litex_boards.targets.digilent_nexys_video that we use.
 import os
 
@@ -23,12 +26,44 @@ from litex.soc.integration.builder import Builder
 from litex.soc.integration.soc import SoCRegion
 from litex.soc.interconnect import axi, wishbone
 
+from litex.soc.cores.cpu.naxriscv import NaxRiscv
+
 from litex_boards.platforms import digilent_nexys_video
 from litex_boards.targets.digilent_nexys_video import BaseSoC
 
 RTL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rtl")
 WALKER_BASE = 0x13000000
 DRAM_BASE = 0x80000000
+
+
+def nax_address_map():
+    """Rocket's addresses for NaxRiscv (its CLINT and PLIC are fixed at 0xf001_0000 and 0xf0c0_0000)."""
+    NaxRiscv.io_regions = {0x12000000: 0x02000000, 0xf0000000: 0x10000000}
+    NaxRiscv.mem_map = property(lambda self: {
+        "rom": 0x00000000, "sram": 0x11000000, "csr": 0x12000000, "main_ram": DRAM_BASE,
+        "clint": 0xf0010000, "plic": 0xf0c00000})
+
+
+def share_dma_port_nax(cpu):
+    """The same for NaxRiscv, whose DMA port is AXI already."""
+    port = axi.AXIInterface(data_width=64, address_width=32, id_width=4)
+    prefix = "dma_bus_"
+    moved = 0
+    for name in list(cpu.cpu_params):
+        if name[2:].startswith(prefix):
+            field = name[2 + len(prefix):]
+            ch = next(c for c in ("aw", "ar", "w", "b", "r") if field.startswith(c))
+            cpu.cpu_params[name] = getattr(getattr(port, ch), field[len(ch):])
+            moved += 1
+    assert moved == 37, moved
+    lite = axi.AXIInterface(data_width=64, address_width=32, id_width=3)
+    walk = axi.AXIInterface(data_width=64, address_width=32, id_width=3)
+    for ch in ("aw", "w", "ar"):
+        cpu.comb += getattr(cpu.dma_bus, ch).connect(getattr(lite, ch))
+    for ch in ("b", "r"):
+        cpu.comb += getattr(lite, ch).connect(getattr(cpu.dma_bus, ch))
+    cpu.submodules += axi.AXIArbiter([lite, walk], port, interleave=True)
+    return walk
 
 
 def share_dma_port(cpu):
@@ -71,12 +106,13 @@ def add_walker(soc):
 
     bus = wishbone.Interface(data_width=32, adr_width=30, addressing="word")
     soc.bus.add_slave("walker", bus, region=SoCRegion(origin=WALKER_BASE, size=0x1000, cached=False))
-    dma = share_dma_port(soc.cpu)
+    nax = soc.cpu.name == "naxriscv"
+    dma = share_dma_port_nax(soc.cpu) if nax else share_dma_port(soc.cpu)
     for ch in (dma.ar, dma.aw):            # beats of 8 bytes; writes 8 beats
         soc.comb += [ch.size.eq(3), ch.burst.eq(axi.BURST_INCR)]
     soc.comb += dma.aw.len.eq(7)
     # walk_clean watches what the CPU's caches and the DMA port ask of memory
-    mem = soc.cpu.mem_axi
+    mem = soc.cpu.memory_buses[0]
     beats = 64 // (mem.data_width // 8)
     soc.comb += dma.aw.id.eq(2)
     leds = Signal(8)
@@ -85,6 +121,7 @@ def add_walker(soc):
         name          = "walker_litedram",
         p_AW          = aw,
         p_BANK_LSB    = bank_lsb,
+        p_UPGRADE     = int(nax),          # its hub grants writes without a memory read
         i_clk         = ClockSignal("sys"),
         i_rst         = ResetSignal("sys"),
         i_wb_adr      = bus.adr,
@@ -155,12 +192,14 @@ def main():
     parser = LiteXArgumentParser(platform=digilent_nexys_video.Platform, description=__doc__)
     parser.add_target_argument("--sys-clk-freq", default=50e6, type=float, help="System clock frequency.")
     parser.add_target_argument("--with-sdcard", action="store_true", help="Enable SDCard support.")
+    nax_address_map()
     args = parser.parse_args()
     soc = BaseSoC(toolchain=args.toolchain, sys_clk_freq=args.sys_clk_freq,
                   with_led_chaser=False, **parser.soc_argdict)
     # Keep the CSR addresses of the target with its LED chaser (location 3),
     # which the device tree and OpenSBI use: the UART stays at 0x12003800.
     for name, n in (("sdcard", 4), ("sdram", 5), ("timer0", 6), ("uart", 7)):
+        soc.csr.locs.pop(name, None)       # NaxRiscv's defaults
         soc.csr.add(name, n=n)
     if args.with_sdcard:
         soc.add_sdcard()

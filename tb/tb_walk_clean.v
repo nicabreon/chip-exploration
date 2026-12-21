@@ -11,6 +11,8 @@
 // Every tenth round the CPU instead writes the whole region in order, as when a
 // table is built; then the module must read exactly the lines still cached, and
 // none when asked again at once.
+// With the parameter HUB_UPGRADE = 1 the CPU may write to a line it holds shared
+// without a memory read, as with NaxRiscv's hub.
 // Writes are answered in order, as LiteDRAM does; +anyorder answers them in any
 // order, which the module does not support (it counts answers).
 // +seed=N picks another random run, +rounds=N its length (default 300),
@@ -18,6 +20,7 @@
 // Prints "PASS walk_clean ..." or "FAIL ...".
 `timescale 1ns/1ps
 module tb_walk_clean;
+    parameter HUB_UPGRADE = 0, UPGRADE = HUB_UPGRADE;
     localparam RW = 6, NL = 96;                 // lines 0..63 are the region
     localparam [31:0] BASE = 32'h80400000;
     reg clk = 0, rst = 1;
@@ -34,7 +37,7 @@ module tb_walk_clean;
     wire [31:0] ar_addr;
     wire [2:0]  ar_id;
     reg  [2:0]  r_id;
-    walk_clean #(.RW(RW)) dut (
+    walk_clean #(.RW(RW), .UPGRADE(UPGRADE)) dut (
         .clk(clk), .rst(rst), .cfg_we(cfg_we), .cfg_reg(cfg_reg), .cfg_wdata(cfg_wdata),
         .todo(todo), .reads(reads),
         .m_ar(m_ar), .m_ar_addr(m_ar_addr), .m_ar_line(m_ar_line),
@@ -109,8 +112,8 @@ module tb_walk_clean;
             endcase
             if (ph[l] == FILL) filling = filling + 1;
         end
-        if (building && nb < (1 << RW) && ph[nb] == IDLE && filling < 8 && (st[nb] == 2 || !ar_used)) begin
-            if (st[nb] == 2) begin newest[nb] = newest[nb] + 1; dirty[nb] = 1; end
+        if (building && nb < (1 << RW) && ph[nb] == IDLE && filling < 8 && (st[nb] == 2 || (HUB_UPGRADE != 0 && st[nb] == 1) || !ar_used)) begin
+            if (st[nb] == 2 || (HUB_UPGRADE != 0 && st[nb] == 1)) begin newest[nb] = newest[nb] + 1; dirty[nb] = 1; st[nb] = 2; end
             else begin
                 ar_used = 1; m_ar <= 1; m_ar_line <= 1; m_ar_addr <= adr(nb);
                 ph[nb] = FILL; want_w[nb] = 1; t[nb] = now + 3 + rnd(0) % 20;
@@ -122,7 +125,7 @@ module tb_walk_clean;
             l = rnd(0) % NL;
             if (ph[l] == IDLE) case (rnd(0) & 3)
             0: if (writes && (l < lo || l >= hi)) begin                         // write
-                if (st[l] == 2) begin newest[l] = newest[l] + 1; dirty[l] = 1; end
+                if (st[l] == 2 || (HUB_UPGRADE != 0 && st[l] == 1)) begin newest[l] = newest[l] + 1; dirty[l] = 1; st[l] = 2; end
                 else if (!ar_used && filling < 8 && !asked[l]) begin
                     ar_used = 1; m_ar <= 1; m_ar_line <= 1; m_ar_addr <= adr(l) + (rnd(0) & 48);
                     ph[l] = FILL; want_w[l] = 1; t[l] = now + 3 + rnd(0) % 20;
@@ -212,11 +215,22 @@ module tb_walk_clean;
                 cfg(3'd1, hi - lo);
                 @(posedge clk); #1;
                 while (todo != 0) begin @(posedge clk); #1; end
-                if (reads != 0) begin
+                if (reads != (UPGRADE != 0 ? want : 0)) begin
                     if (bad < 5) $display("FAIL round %0d: %0d lines read again", r, reads);
                     bad = bad + 1;
                 end
                 reads_1 = want;
+                // write again to lines just cleaned, which the cache still holds
+                for (n = lo; n < hi; n = n + 1) if (HUB_UPGRADE != 0 && st[n] != 0 && ph[n] == IDLE && rnd(0) % 4 == 0) begin
+                    newest[n] = newest[n] + 1; dirty[n] = 1; st[n] = 2;
+                end
+                cfg(3'd1, hi - lo);
+                @(posedge clk); #1;
+                while (todo != 0) begin @(posedge clk); #1; end
+                for (n = lo; n < hi; n = n + 1) if (dram[n] != newest[n]) begin
+                    if (bad < 5) $display("FAIL round %0d line %0d: written after a clean, DRAM has version %0d of %0d", r, n, dram[n], newest[n]);
+                    bad = bad + 1;
+                end
             end
             if (want >= 0) begin in_lines = in_lines + hi - lo; in_reads = in_reads + reads_1; end
             all_lines = all_lines + hi - lo;

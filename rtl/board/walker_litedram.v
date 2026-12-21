@@ -38,7 +38,8 @@ module walker_litedram #(
     parameter [31:0] BASE = 32'h80000000,
     parameter AW = 25,                     // native port address bits (16-byte units)
     parameter BANK_LSB = 7,                // lowest of the 3 bank bits in it
-    parameter RW = 15                      // log2(lines walk_clean watches): 2 MiB
+    parameter RW = 15,                     // log2(lines walk_clean watches): 2 MiB
+    parameter UPGRADE = 0                  // see walk_clean.v: 0 for Rocket, 1 for NaxRiscv
 ) (
     input  wire          clk,
     input  wire          rst,
@@ -169,7 +170,7 @@ module walker_litedram #(
     );
 
     // ------------------------------------------------ handing a table over
-    walk_clean #(.RW(RW)) u_clean (
+    walk_clean #(.RW(RW), .UPGRADE(UPGRADE)) u_clean (
         .clk(clk), .rst(rst),
         .cfg_we(start && wb_we && (off[7:4] == 4'ha || off[7:4] == 4'hb)), .cfg_reg(off[4:2]), .cfg_wdata(wb_dat_w),
         .todo(cl_todo), .reads(cl_reads),

@@ -7,30 +7,33 @@
 # configuration memory only; flash and SD card are not touched.
 # Commands: one shell command a line; the script stops at a console line that
 # starts with BENCH-END, or after 180 s. The console is in boot.log.
+# Images: images (Rocket) or images-nax (NaxRiscv).
 # PyPath: a folder with the Python packages litex and pyserial.
 param(
     [string]$Bit = 'board-clean.bit',
     [string]$Commands = 'cmds.txt',
+    [string]$Images = 'images',
     [string]$Port = 'COM3',
     [string]$PyPath = (Join-Path $env:TEMP 'litex-boot\py'),
     [string]$Vivado = 'C:\AMDDesignTools\2026.2\Vivado\bin\vivado.bat'
 )
 Set-Location $PSScriptRoot
-foreach ($f in $Bit, $Commands, 'images\boot.json') { if (-not (Test-Path $f)) { "missing: $f"; exit 1 } }
+foreach ($f in $Bit, $Commands, "$Images\boot.json") { if (-not (Test-Path $f)) { "missing: $f"; exit 1 } }
 $env:PYTHONPATH = $PyPath
 $env:VIVADO = $Vivado
 $env:SFL_END = 'jump'
-$env:SFL_JTAG = 'linux'
+$name = $Images -replace '^images', 'linux'
+$env:SFL_JTAG = $name
 # ready-made scans, made again when an image is newer
-$scan = Get-Item 'linux.scan' -ErrorAction SilentlyContinue
-$new = Get-ChildItem images | Sort-Object LastWriteTime | Select-Object -Last 1
+$scan = Get-Item "$name.scan" -ErrorAction SilentlyContinue
+$new = Get-ChildItem $Images | Sort-Object LastWriteTime | Select-Object -Last 1
 if (-not $scan -or $scan.LastWriteTime -lt $new.LastWriteTime) {
-    python jtag-load.py gen images\boot.json linux
+    python jtag-load.py gen "$Images\boot.json" $name
     if ($LASTEXITCODE) { exit 1 }
 }
 Remove-Item boot.log -ErrorAction SilentlyContinue
 # the loader must listen before the BIOS starts
-$j = Start-Process python -ArgumentList 'board-boot.py', $Port, '1000000', 'images\boot.json', 'boot.log', $Commands -PassThru -NoNewWindow
+$j = Start-Process python -ArgumentList 'board-boot.py', $Port, '1000000', "$Images\boot.json", 'boot.log', $Commands -PassThru -NoNewWindow
 Start-Sleep 2
 if ($j.HasExited) { 'board-boot.py stopped early (is another program using the port?)'; exit 1 }
 cmd.exe /c "$Vivado -mode batch -nojournal -log vivado-program.log -source fpga-board.tcl -tclargs program $Bit" |

@@ -29,7 +29,9 @@
 #define B 8192u
 #define K 16384u
 #define Q 2048u
-#define DIST 4u
+#ifndef DIST
+#define DIST 4u                    // GETs that the prefetches run ahead
+#endif
 #ifndef G
 #define G 8u                       // AMAC slots, as many as the cache's MSHRs
 #endif

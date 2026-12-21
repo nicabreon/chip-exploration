@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Bitstream of the Rocket + walker SoC for the Nexys Video
+# Bitstream of the Rocket (or NaxRiscv) + walker SoC for the Nexys Video
 # (tools/soc_nexys_walker.py, docs/papan-rocket.md): LiteX generates it in WSL,
 # Vivado builds it on the Windows side. Nothing is loaded into the board.
 # 1. generate; 2. check that the devices Linux uses are where
@@ -8,33 +8,41 @@
 # 800 s in all); 4. only if timing is met: copy the bitstream and the board
 # tools to the staging folder %TEMP%/litex-rocket.
 # Env: LITEX (default ~/litex: a LiteX installation with venv/ and the changes
-# in fpga/rocket/), NAME (default clean: output in $LITEX/rocket-NAME, staged
-# as board-NAME.bit), VIVADO, GEN_ONLY=1 (stop after step 2).
+# in fpga/rocket/), SOC (default clean: output in $LITEX/rocket-SOC, staged
+# as board-SOC.bit), CPU (rocket or naxriscv), CPU_ARGS (more options of
+# LiteX), VIVADO, GEN_ONLY=1 (stop after step 2). NaxRiscv needs sbt in PATH.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=$PWD
 LITEX=${LITEX:-$HOME/litex}
-NAME=${NAME:-clean}
+SOC=${SOC:-clean}
+CPU=${CPU:-rocket}
 VIVADO=${VIVADO:-/mnt/c/AMDDesignTools/2026.2/Vivado/bin/vivado.bat}
-R=$LITEX/rocket-$NAME
+R=$LITEX/rocket-$SOC
 B=$R/build/digilent_nexys_video
 TOP=digilent_nexys_video
 step() { echo "[rocket-soc $(date +%H:%M:%S)] $*"; }
 
 step "1/4 generate"
 mkdir -p "$R"
+DTS=fpga/rocket/$CPU.dts
+case $CPU in
+rocket) ARGS="--cpu-variant linuxnb --cpu-num-cores 1 --cpu-mem-width 2" ;;
+# no L2, as Rocket: walk_clean.v only sees what leaves the last cache
+naxriscv) ARGS="--xlen 64 --with-fpu --with-rvc --with-coherent-dma --l2-bytes 0 --update-repo no" ;;
+esac
 (
     . "$LITEX/venv/bin/activate"
     cd "$R"
     python "$REPO/tools/soc_nexys_walker.py" \
-        --cpu-type rocket --cpu-variant linuxnb --cpu-num-cores 1 --cpu-mem-width 2 \
+        --cpu-type "$CPU" $ARGS ${CPU_ARGS:-} \
         --sys-clk-freq 50e6 --with-sdcard --uart-baudrate 1000000 --uart-fifo-depth 2048 \
         --vivado-max-threads 8 --output-dir "$B" \
         --build --no-compile-gateware --csr-json "$B/csr.json" >gen.log 2>&1
 ) || { tail -25 "$R/gen.log"; exit 1; }
 
 step "2/4 device addresses"
-python3 -I - "$B/csr.json" fpga/rocket/rocket.dts <<'EOF'
+python3 -I - "$B/csr.json" "$DTS" <<'EOF'
 import json, re, sys
 csr = json.load(open(sys.argv[1]))
 have = set(csr["csr_bases"].values()) | {r["addr"] for r in csr["csr_registers"].values()}
@@ -72,7 +80,7 @@ wait $pid || { grep -E '^ERROR' "$WORK/vivado.log" | head; exit 1; }
 cp "$WORK/vivado.log" "$WORK/$TOP.bit" "$WORK"/*timing*.rpt "$WORK"/*utilization*.rpt "$GW/out/"
 grep -A3 'WNS(ns)' "$GW/out/${TOP}_timing.rpt" | sed -n '1p;3p' | cut -c1-110
 grep -E '^\| (Slice LUTs|Slice Registers|Block RAM Tile) ' "$GW/out/${TOP}_utilization_place.rpt" | sort -u | cut -c1-90
-grep -hE '\| +(ExampleRocketSystem|walker_litedram|u_batch|u_clean|u_walker) ' "$GW/out/${TOP}_utilization_hierarchical_place.rpt" | cut -c1-125
+grep -hE '\| +(ExampleRocketSystem|NaxRiscvLitex_[0-9a-f]*|walker_litedram|u_batch|u_clean|u_walker) ' "$GW/out/${TOP}_utilization_hierarchical_place.rpt" | cut -c1-125
 # a small memory of ours in block RAM may give a word's old value when it is
 # read right after the write (walk_batch.v); walk_clean's bits are made for that
 if grep -E 'Synth 8-6430.*(walk_batch|walker|u_batch|u_walker)' "$GW/out/vivado.log" | grep -v 'bits_reg'; then
@@ -83,8 +91,8 @@ grep -q 'All user specified timing constraints are met' "$GW/out/${TOP}_timing.r
     { step "TIMING NOT MET: not staged"; exit 1; }
 
 step "4/4 stage"
-cp "$GW/out/$TOP.bit" "$STAGE/board-$NAME.bit"
-cmp "$GW/out/$TOP.bit" "$STAGE/board-$NAME.bit"
+cp "$GW/out/$TOP.bit" "$STAGE/board-$SOC.bit"
+cmp "$GW/out/$TOP.bit" "$STAGE/board-$SOC.bit"
 cp tools/board-boot.py tools/board-send.py tools/board-boot.ps1 tools/jtag-load.py tools/jtag-load.tcl \
     tools/jtagbone.tcl tools/jtag-walker-test.tcl tools/fpga-board.tcl "$STAGE/"
-step "done: $STAGE/board-$NAME.bit"
+step "done: $STAGE/board-$SOC.bit"
