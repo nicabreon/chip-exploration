@@ -100,8 +100,10 @@ into waiting for DRAM. The best software technique (AMAC) can hide that waiting,
 takes 125 instructions per lookup, up from 42. **Waiting turned into deciding**, exactly
 the cost found in chapter 4.
 
-So the **walker** was built: a small unit beside the DRAM controller. It is told the
-shape of the table once and then searches by itself for thousands of requests. In
+So the **walker** was built. The walker is a *memory-side traversal engine*: a small
+unit beside the DRAM controller that is told the shape of a data structure once and then
+follows it by itself for thousands of requests. It runs no instructions, and it is not a
+page table walker, the part of a CPU that translates addresses. In
 simulation it is 2.9× faster than AMAC, with 31 instructions per lookup. Its weakness is
 on record too: it reads DRAM almost twice as often, because it has no cache.
 

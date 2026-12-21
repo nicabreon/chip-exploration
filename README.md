@@ -21,9 +21,11 @@ that nobody has to walk the same road again.
    about 76% of an instruction's energy in that CPU core. The other large cost is
    the long trip to DRAM. Hence the rule used since then: **decide once, for many
    operations.**
-5. **The same rule, applied to memory, gave the walker:** a small unit beside the
-   DRAM controller that is told the shape of a data structure once and then follows
-   hash chains and lists, or sums table rows, for many requests.
+5. **The same rule, applied to memory, gave the walker.** The walker is a
+   *memory-side traversal engine*: a small unit beside the DRAM controller that is
+   told the shape of a data structure once and then follows it for many requests,
+   through hash chains and lists or summing table rows. (It is not a page table
+   walker, which translates addresses.)
 6. **The walker held up on real hardware.** On an FPGA running Linux it answers hash
    lookups in a 544 KiB table 7.2–8.1× faster than the best software on the same
    core, handing the table over included. It loses when the table changes more
