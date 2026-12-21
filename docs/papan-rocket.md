@@ -352,7 +352,7 @@ ulangan, us per GET; embedding 1 MiB dan hashget 544 KiB:
 - **Di Rocket CPU-nya sendiri selambat walkernya.** Menjumlah jawaban untuk checksum
   butuh 11 siklus per GET walaupun datanya sudah di cache, dan 13 kalau belum. Ini
   ongkos ujinya, dan perangkat lunak pembanding juga membayarnya.
-- **Keduanya kurang tumpang tindih.** Total embedding di Rocket (0,46 us) hampir sama
+- **Keduanya kurang tumpang tindih.** Total embedding di Rocket (0,45 us) hampir sama
   dengan jumlah kedua bagian (0,49 us), padahal bisa mendekati yang terlama (0,27 us).
   Cara membaca jawaban ikut menentukan: memeriksa kemajuan per kelompok
   menurunkannya ke 0,38–0,42 us di Rocket dan dari 0,31 ke 0,24 us di NaxRiscv. Sisa
