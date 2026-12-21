@@ -32,15 +32,18 @@
 // Registers (cfg_reg = byte offset / 4 from 0xa0 in walker_litedram.v):
 //   0 W  first address of the range (line-aligned)
 //   1 W  number of lines: starts; must not be written while todo != 0
-//   4 W  region address (aligned to its size): from now on the bits are kept;
-//        set it before building the table. All bits start as set, which
-//        takes 2^RW cycles; a start meanwhile waits.
+//   4 W  region address (a multiple of 512, not of its size): from now on the
+//        bits are kept; set it before building the table. All bits start as
+//        set, which takes 2^RW / 8 cycles; a start meanwhile waits.
 //   todo   lines still to do, 0 when every write-back of the range is in DRAM
 //   reads  lines read through the coherent port since the last start
+// The bits lie in 8 banks, one for each line of a 512-byte group: a group
+// without marked lines costs one cycle, so a table of 8 MiB is looked through
+// in 0.33 ms at 50 MHz. At 16 MiB each bank fills one block RAM.
 // The CPU must have finished its writes to the range (fence) and make no new
 // ones until todo is 0; it may read it.
 module walk_clean #(
-    parameter RW = 15,                  // log2(lines in the region): 2 MiB
+    parameter RW = 18,                  // log2(lines in the region): 16 MiB; at least 4
     parameter UPGRADE = 0               // the hub grants writes without a memory read
 ) (
     input  wire        clk,
@@ -67,9 +70,11 @@ module walk_clean #(
     input  wire [2:0]  r_id
 );
     reg             on, init;
-    reg  [25-RW:0]  region;
-    reg  [RW-1:0]   init_a;
-    function inside(input [25:0] line); inside = on && line[25:RW] == region; endfunction
+    reg  [22:0]     region;             // its first group of 8 lines
+    reg  [RW-4:0]   init_a;
+    // a line's bit is at the low bits of its number, wherever the region starts
+    function in_window(input [22:0] d); in_window = d[22:RW-3] == 0; endfunction
+    function inside(input [22:0] group); inside = on && in_window(group - region); endfunction
 
     // ------------------------------------------------ the watched port
     reg             ar_q, aw_q, b_q;
@@ -88,16 +93,22 @@ module walk_clean #(
     // port A only sets, port B clears and reads. B's read may collide with a
     // set: the CPU then fetches the line just now, so it had no dirty copy,
     // and either answer is right.
-    (* ram_style = "block" *) reg bits [0:(1<<RW)-1];
-    reg             bit_b;
-    wire            set = ar_q && inside(ar_l);
-    wire            b_en, b_we, b_d;
-    wire [RW-1:0]   b_a;
-    always @(posedge clk) if (set) bits[ar_l[RW-1:0]] <= 1'b1;
-    always @(posedge clk) if (b_en) begin
-        if (b_we) bits[b_a] <= b_d;
-        else bit_b <= bits[b_a];
-    end
+    wire [7:0]      bit_b;              // of the group read last
+    wire            set = ar_q && inside(ar_l[25:3]);
+    wire [7:0]      b_en;
+    wire            b_we, b_d;
+    wire [RW-4:0]   b_a;
+    genvar g;
+    generate for (g = 0; g < 8; g = g + 1) begin : bank
+        (* ram_style = "block" *) reg bits [0:(1<<(RW-3))-1];
+        reg q;
+        always @(posedge clk) if (set && ar_l[2:0] == g) bits[ar_l[RW-1:3]] <= 1'b1;
+        always @(posedge clk) if (b_en[g]) begin
+            if (b_we) bits[b_a] <= b_d;
+            else q <= bits[b_a];
+        end
+        assign bit_b[g] = q;
+    end endgenerate
 
     // ------------------------------------------------ the scan
     reg             run, drain;
@@ -105,21 +116,39 @@ module walk_clean #(
     reg  [25:0]     scan;               // lines not looked up yet
     reg  [25:0]     left;               // lines not done
     reg  [7:0]      owed;
-    reg             s1_v, s1_in;        // a line whose bit is on bit_b
-    reg  [25:0]     s1_l;
+    reg             s1_v, s1_in;        // a group of lines
+    reg             s1_new;             // its bits are on bit_b; later s1_m has what is left
+    reg  [22:0]     s1_g;
+    reg  [7:0]      s1_m;               // its lines in the range, then those still to read
     reg             rq_v, rq_c;         // a line to read; its bit is cleared
     reg  [25:0]     rq_l;
     reg  [1:0]      fly;                // reads in flight, by id
-    wire            hit = bit_b || !s1_in;
-    wire            s1_go = s1_v && (!hit || !rq_v);
-    wire            do_aw = aw_q && inside(aw_l) && !init;
+    wire [7:0]      hits = s1_m & (s1_new ? bit_b | {8{!s1_in}} : 8'hff);
+    wire [7:0]      rest = hits & (hits - 8'd1);             // without the lowest
+    wire [7:0]      low = hits & ~rest;
+    wire [2:0]      low_n = {|low[7:4], |low[7:6] | |low[3:2], low[7] | low[5] | low[3] | low[1]};
+    wire            take = s1_v && hits != 0 && !rq_v;
+    wire            s1_go = s1_v && (hits == 0 || (take && rest == 0));
+    function [3:0] ones(input [7:0] x);
+        ones = x[0] + x[1] + x[2] + x[3] + x[4] + x[5] + x[6] + x[7];
+    endfunction
+    wire [3:0]      missed = s1_v && s1_new ? ones(s1_m & ~hits) : 4'd0;
+    // the lines of p's group that are in the range
+    wire [7:0]      from = 8'hff << p[2:0];
+    wire [3:0]      room = 4'd8 - {1'b0, p[2:0]};
+    wire            last = scan <= {22'd0, room};
+    wire [3:0]      count = last ? scan[3:0] : room;
+    wire [3:0]      stop = {1'b0, p[2:0]} + count;
+    wire [7:0]      upto = ~(8'hff << stop);
+    wire            do_aw = aw_q && inside(aw_l[25:3]) && !init;
     wire            do_clr = !do_aw && !init && rq_v && !rq_c;
     wire            do_rd = !do_aw && !init && !do_clr && run && scan != 0 && (!s1_v || s1_go);
-    wire            same = set && ar_l[RW-1:0] == b_a;       // a set wins
-    assign b_a = init ? init_a : do_aw ? aw_l[RW-1:0] : do_clr ? rq_l[RW-1:0] : p[RW-1:0];
+    wire [2:0]      b_n = do_aw ? aw_l[2:0] : rq_l[2:0];      // the line to clear
+    wire            same = set && ar_l[RW-1:0] == {b_a, b_n}; // a set wins
+    assign b_a = init ? init_a : do_aw ? aw_l[RW-1:3] : do_clr ? rq_l[RW-1:3] : p[RW-1:3];
     assign b_we = init || do_aw || do_clr;
     assign b_d = init;
-    assign b_en = do_rd || init || ((do_aw || (do_clr && inside(rq_l))) && !same);
+    assign b_en = do_rd || init ? 8'hff : (do_aw || (do_clr && inside(rq_l[25:3]))) && !same ? 8'd1 << b_n : 8'd0;
     wire            slot = !ar_valid || ar_ready;
     wire            send = rq_v && rq_c && slot && fly != 2'b11;
     wire            back = r_valid && r_id[2:1] == 2'b01;
@@ -133,25 +162,27 @@ module walk_clean #(
         end else begin
             if (cfg_we && cfg_reg == 3'd0) first <= cfg_wdata[31:6];
             if (cfg_we && cfg_reg == 3'd4) begin
-                region <= cfg_wdata[31:RW+6];
+                region <= cfg_wdata[31:9];
                 on <= 1'b1;
                 init <= 1'b1;
-                init_a <= {RW{1'b0}};
+                init_a <= 0;
             end else if (init) begin
                 init_a <= init_a + 1'b1;
                 if (&init_a) init <= 1'b0;
             end
             if (do_rd) begin
-                p <= p + 1'b1;
-                scan <= scan - 1'b1;
-                s1_l <= p;
-                s1_in <= inside(p);
-            end
+                p <= {p[25:3] + 1'b1, 3'd0};
+                scan <= scan - count;
+                s1_g <= p[25:3];
+                s1_m <= from & upto;
+                s1_in <= inside(p[25:3]);
+            end else if (s1_v) s1_m <= take ? rest : hits;
+            s1_new <= do_rd;
             s1_v <= do_rd || (s1_v && !s1_go);
-            if (s1_go && hit) begin
+            if (take) begin
                 rq_v <= 1'b1;
                 rq_c <= UPGRADE != 0;   // 1: nothing to clear
-                rq_l <= s1_l;
+                rq_l <= {s1_g, low_n};
             end else if (send) rq_v <= 1'b0;
             if (do_clr) rq_c <= 1'b1;
             if (slot) ar_valid <= send;
@@ -162,7 +193,7 @@ module walk_clean #(
                 reads <= reads + 1'b1;
             end
             if (back) fly[r_id[0]] <= 1'b0;
-            left <= left - (s1_go && !hit) - back;
+            left <= left - missed - back;
             // every line is looked up, and ours are answered: what else was on
             // its way to DRAM when we skipped it must have arrived too
             if (run && !drain && left == 0) begin

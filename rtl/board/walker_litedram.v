@@ -21,7 +21,7 @@
 //   of it (walk_clean.v, which watches the CPU's memory port):
 //     0xa0 W  first address    0xa4 W  number of 64-byte lines: starts
 //     0xa8 R  lines still to do                0xac R  lines it had to read
-//     0xb0 W  2 MiB region to watch: set it before building the table
+//     0xb0 W  16 MiB region to watch: set it before building the table
 //   While a batch runs, the walker's registers 0x00..0x3c read 0 and ignore
 //   writes.
 // DRAM side: 8 read-only LiteDRAM native ports of 128 bits (16 bytes a beat),
@@ -38,7 +38,7 @@ module walker_litedram #(
     parameter [31:0] BASE = 32'h80000000,
     parameter AW = 25,                     // native port address bits (16-byte units)
     parameter BANK_LSB = 7,                // lowest of the 3 bank bits in it
-    parameter RW = 15,                     // log2(lines walk_clean watches): 2 MiB
+    parameter RW = 18,                     // log2(lines walk_clean watches): 16 MiB
     parameter UPGRADE = 0                  // see walk_clean.v: 0 for Rocket, 1 for NaxRiscv
 ) (
     input  wire          clk,

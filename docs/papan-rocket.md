@@ -12,8 +12,8 @@ dibangun ke walker lalu mengerjakan 2.048 GET makan rata-rata 1,76 ms, lawan
 8,89 ms untuk perangkat lunak terbaik di inti yang sama: **5,0× lebih cepat**,
 dengan checksum yang sama. Tanpa ongkos serah-terima, bagian GET-nya 1,25 ms
 (7,1×). Di samping inti *out-of-order* (NaxRiscv) keunggulannya sama: 5,4–5,7×.
-Walker kalah kalau tabel berubah lebih sering dari sekitar sekali per 128–256
-GET, atau kalau tabel yang baru dibangun lebih besar dari 2 MiB.
+Walker kalah kalau tabel berubah lebih sering dari sekitar sekali per 64–128
+GET. Itu berlaku untuk tabel sampai 8,5 MiB, yang terbesar yang diuji.
 
 **Koreksi.** Versi pertama halaman ini memakai bitstream yang mode borongannya
 salah menjawab sekitar satu dari 1,4 juta GET. Penyebab dan perbaikannya ada di
@@ -120,9 +120,13 @@ untuk itu dari program biasa.
 - Untuk hashget itu rata-rata 595 dari 9.216 baris, 0,41 ms tanpa selaan. Cache
   hanya memuat 256 baris; sisanya kemungkinan besar baris yang pernah dibaca
   lalu dibuang tanpa ditulis, dan modul tidak bisa melihat itu.
-- **Batasnya:** daerah yang diamati 2 MiB dan harus ditetapkan sebelum tabel
-  dibangun. Memori harus menjawab tulisan secara berurutan, seperti LiteDRAM.
-- Ongkosnya 376 LUT dan satu block RAM.
+- **Batasnya:** daerah yang diamati 16 MiB dan harus ditetapkan sebelum tabel
+  dibangun; di luar itu tiap baris dibaca. Memori harus menjawab tulisan secara berurutan, seperti LiteDRAM.
+- **Ongkosnya** 564 LUT dan 8 block RAM. Bitnya dibagi ke 8 bank, jadi 8 baris
+  yang tidak perlu dibaca diperiksa dalam satu siklus.
+- Angka di tabel ini dari versi pertamanya, yang mengamati 2 MiB dengan satu
+  bank (376 LUT, satu block RAM). Versi 16 MiB: 0,18 ms untuk 8.192 simpul yang
+  diubah semua, 0,41 ms untuk yang acak, 0 nilai basi dari 1.400 putaran.
 
 ### Selaan Linux
 
@@ -140,10 +144,11 @@ bandingkan rata-rata banyak uji, jangan satu uji pendek.
 | + borongan | 42.154 | 0,07 ns |
 | + satu port DRAM per bank | 42.925 | 0,34 ns |
 | + serah-terima tabel, perbaikan GET yang salah | 43.424 | 0,47 ns |
+| + daerah pengamatan 16 MiB | 43.550 | 0,19 ns |
 
-- `walker_litedram` seluruhnya 4.040 LUT, 9,3% dari desain: walker 1.054,
-  borongan 733, serah-terima 376, sisanya jembatan DRAM, register, dan meteran.
-  Rocket sendiri 35.289.
+- `walker_litedram` seluruhnya 4.185 LUT, 9,6% dari desain: walker 1.046,
+  borongan 731, serah-terima 564, sisanya jembatan DRAM, register, dan meteran.
+  Rocket sendiri 35.288. Dengan NaxRiscv: 36.603 LUT, sisa waktu 1,20 ns.
 - Pada build borongan, jalur terpanjang ada di pembagi bilangan pecahan
   Rocket, bukan di walker. Naik-turunnya sisa waktu berasal dari penempatan.
 
@@ -196,51 +201,58 @@ Data mentahnya di `results/board-nax.txt`.
 ## Kapan walker menang, dan kapan tidak
 
 `bench/sweep.c` mengulang hashget untuk 33 titik (ukuran tabel, panjang rantai,
-pola kunci, jumlah GET per borongan) di ketiga konfigurasi, 12 kali per titik.
-Perangkat lunak yang dipakai di tiap titik adalah yang tercepat dari lima: biasa,
-prefetch 2, 4, atau 8 GET di depan, dan AMAC. Percepatan di bawah sudah termasuk
-serah-terima seluruh tabel yang baru dibangun, kecuali disebut lain.
+pola kunci, jumlah GET per borongan), 12 kali per titik. Perangkat lunak yang
+dipakai di tiap titik adalah yang tercepat dari lima: biasa, prefetch 2, 4, atau
+8 GET di depan, dan AMAC. Percepatannya sudah termasuk serah-terima seluruh
+tabel yang baru dibangun, kecuali kolom atau baris "GET saja".
 
-**Ukuran tabel** (rata-rata 2 simpul per bucket, 2.048 GET, kunci condong):
+Sapuan pertama memperlihatkan walker kalah jauh untuk tabel di atas 2 MiB, karena
+`walk_clean.v` waktu itu hanya mengamati 2 MiB dan membaca sisanya baris demi
+baris. Setelah daerahnya diperluas ke 16 MiB, kekalahan itu hilang.
 
-| Tabel | Rocket | NaxRiscv, bawaan | NaxRiscv, 8 miss | Rocket, GET saja |
+**Ukuran tabel** (rata-rata 2 simpul per bucket, 2.048 GET, kunci condong;
+2 MiB → 16 MiB):
+
+| Tabel | Rocket, GET saja | NaxRiscv, GET saja | Rocket | NaxRiscv |
 | --- | --- | --- | --- | --- |
-| 4 KiB | 2,6× | 3,0× | 2,4× | 2,7× |
-| 17 KiB | 3,0× | 3,8× | 3,7× | 3,7× |
-| 68 KiB | 4,1× | 5,9× | 4,6× | 5,0× |
-| 272 KiB | 4,8× | 5,4× | 5,8× | 6,3× |
-| 544 KiB | 4,9× | 5,9× | 6,1× | 6,1× |
-| 1,1 MiB | 4,6× | 5,5× | 5,4× | 6,6× |
-| 2,1 MiB | 3,2× | 2,9× | 3,0× | 8,1× |
-| 4,3 MiB | **0,55×** | **0,45×** | **0,45×** | 7,4× |
-| 8,5 MiB | **0,23×** | **0,17×** | **0,17×** | 9,2× |
+| 4 KiB | 2,7× | 3,3× | 2,6× → 2,6× | 3,0× → 3,0× |
+| 17 KiB | 3,9× | 5,3× | 3,0× → 3,1× | 3,8× → 4,0× |
+| 68 KiB | 4,7× | 6,6× | 4,1× → 4,1× | 5,9× → 5,0× |
+| 272 KiB | 6,0× | 8,2× | 4,8× → 5,2× | 5,4× → 6,4× |
+| 544 KiB | 6,9× | 8,5× | 4,8× → 5,9× | 5,9× → 6,5× |
+| 1,1 MiB | 7,1× | 9,5× | 4,6× → 5,6× | 5,5× → 6,9× |
+| 2,1 MiB | 6,6× | 10,7× | 3,2× → 5,5× | 2,9× → 7,4× |
+| 4,3 MiB | 8,2× | 10,6× | **0,55×** → 6,0× | **0,45×** → 7,2× |
+| 8,5 MiB | 8,7× | 11,4× | **0,23×** → 5,8× | **0,17×** → 6,6× |
 
-**Panjang rantai** (16.384 simpul, 2.048 GET):
+| Waktu serah-terima | Rocket | NaxRiscv |
+| --- | --- | --- |
+| 544 KiB | 0,31 ms → 0,18 ms | 0,39 ms → 0,25 ms |
+| 2,1 MiB | 1,5 ms → 0,24 ms | 1,7 ms → 0,31 ms |
+| 4,3 MiB | 14,1 ms → 0,38 ms | 17,0 ms → 0,36 ms |
+| 8,5 MiB | 39,1 ms → 0,55 ms | 47,6 ms → 0,55 ms |
+
+**Panjang rantai** (16.384 simpul, 2.048 GET, daerah 16 MiB):
 
 | Simpul dibaca per GET | 1,4 | 2,0 | 3,2 | 4,6 | 8,7 | 15 | 29 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Rocket | 2,9× | 4,1× | 4,9× | 7,4× | 9,4× | 11,4× | 12,5× |
-| NaxRiscv, bawaan | 3,7× | 4,8× | 6,1× | 7,9× | 9,8× | 10,9× | 12,0× |
-| NaxRiscv, 8 miss | 3,7× | 4,8× | 6,7× | 6,7× | 9,8× | 11,3× | 11,7× |
+| Rocket | 3,4× | 4,2× | 5,4× | 8,4× | 9,9× | 12,2× | 12,8× |
+| NaxRiscv | 4,6× | 5,5× | 7,0× | 8,4× | 10,6× | 11,6× | 12,1× |
 
-**GET per borongan** (tabel 544 KiB, diserahkan ulang sebelum tiap borongan):
+**GET per borongan** (tabel 544 KiB, diserahkan ulang sebelum tiap borongan,
+daerah 16 MiB):
 
 | GET | 16 | 64 | 128 | 256 | 512 | 2.048 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Rocket | 0,14× | 0,44× | 0,87× | 1,8× | 3,1× | 5,2× |
-| NaxRiscv, bawaan | 0,10× | 0,32× | 0,75× | 1,6× | 3,2× | 5,7× |
-| NaxRiscv, 8 miss | 0,10× | 0,32× | 0,79× | 1,6× | 2,9× | 6,6× |
-| Rocket, GET saja | 1,5× | 3,1× | 2,8× | 6,5× | 6,3× | 6,6× |
+| Rocket | **0,24×** | **0,61×** | 1,4× | 1,8× | 3,8× | 5,9× |
+| NaxRiscv | **0,14×** | **0,46×** | 1,3× | 2,6× | 3,8× | 7,8× |
+| Rocket, GET saja | 1,5× | 2,9× | 3,3× | 4,4× | 6,0× | 6,8× |
 
-- **Walker menang** di semua tabel sampai 2,1 MiB kalau ada 2.048 GET per
-  perubahan tabel: 2,0–12,5×. Makin panjang rantainya, makin besar.
-- **Walker kalah kalau tabel sering berubah.** Titik impasnya di antara 128 dan
-  256 GET per perubahan untuk tabel 544 KiB.
-- **Walker kalah di tabel di atas 2 MiB yang baru dibangun ulang.** GET-nya tetap
-  6–12× lebih cepat, tetapi `walk_clean.v` hanya mengamati 2 MiB. Selebihnya
-  dibaca baris demi baris: 14 ms untuk 4,3 MiB, 39 ms untuk 8,5 MiB di Rocket.
-  Impasnya baru di sekitar 4.000–15.000 GET. Ini batas modul itu, bukan batas
-  walkernya.
+- **Dengan 2.048 GET per perubahan tabel, walker menang di semua ukuran** dari
+  4 KiB sampai 8,5 MiB: 2,0–12,8×. Makin panjang rantainya, makin besar.
+- **Walker kalah kalau tabel sering berubah.** Titik impasnya di antara 64 dan 128
+  GET per perubahan untuk tabel 544 KiB (dengan daerah 2 MiB: 128–256). Untuk
+  tabel 4,3 dan 8,5 MiB perkiraannya 100–190 GET, tadinya 4.000–15.000.
 - **Tabel yang tidak berubah tidak butuh serah-terima**, jadi yang berlaku baris
   "GET saja": walker unggul sejak borongan 16 GET.
 - **Tabel kecil yang muat di cache pun menang**, padahal dugaan awalnya kalah. CPU
@@ -248,14 +260,18 @@ serah-terima seluruh tabel yang baru dibangun, kecuali disebut lain.
   walker mengerjakan 8 sekaligus. **Ini sangat bergantung pada clock 50 MHz:** di
   clock tinggi cache ikut cepat dan DRAM tidak, jadi di sana keunggulan untuk
   tabel kecil kemungkinan hilang.
-- **Pola kunci tidak banyak berpengaruh.** Kunci merata memberi 2,0–7,7× untuk
-  tabel sampai 1,1 MiB, kunci condong 2,4–6,1×.
+- **Pola kunci tidak banyak berpengaruh:** kunci merata 2,0–8,3×, kunci condong
+  2,6–7,4×.
 - **Ketelitiannya:** titik yang sama (544 KiB, 2.048 GET) terukur tiga kali di tiap
-  konfigurasi, dan selisihnya sampai 9%. Perbedaan sekecil itu di tabel jangan
+  konfigurasi, dan selisihnya sampai 19%. Perbedaan sekecil itu di tabel jangan
   diartikan.
+- **Pemeriksaannya:** semua checksum sama dengan PC. Tabel di atas 2 MiB dibangun
+  ulang dengan nilai baru dan diserahkan 384 kali tanpa nilai basi yang terpakai.
+  Di bitstream 16 MiB ini `cleandiag` menemukan 0 nilai basi dari 2.800
+  serah-terima, dan `walkstress` 0 yang salah dari 171,6 juta GET.
 
-Semua 99 titik memberi checksum yang sama dengan PC. Tabel lengkapnya:
-`tools/sweep-table.py` (dari `results/board-sweep.txt`).
+Tabel lengkapnya: `tools/sweep-table.py`, dari `results/board-sweep.txt` (2 MiB,
+termasuk NaxRiscv dengan 8 miss) atau `results/board-sweep-16m.txt`.
 
 ## GET yang salah
 
@@ -278,8 +294,8 @@ sekitar 6.000 GET borongan.
 
 ## Batasannya
 
-- **Walker baru menang kalau GET-nya cukup banyak**, dan serah-terima yang cepat
-  hanya untuk 2 MiB (lihat "Kapan walker menang, dan kapan tidak").
+- **Walker baru menang kalau GET-nya cukup banyak** untuk tiap perubahan tabel
+  (lihat "Kapan walker menang, dan kapan tidak").
 - **Tabel harus bersambung di memori fisik** (satu huge page, atau beberapa yang
   berurutan), karena walker memakai alamat fisik. CPU tidak
   boleh mengubah tabel selama walker bekerja.
@@ -324,7 +340,7 @@ Yang diperlukan di luar repositori ini:
 
 | Langkah | Perintah | Waktu |
 | --- | --- | --- |
-| Simulasi walker papan, termasuk 17 kesalahan sengaja | `tools/test-walker-board.py` | setengah menit |
+| Simulasi walker papan, termasuk 22 kesalahan sengaja | `tools/test-walker-board.py` | setengah menit |
 | Bitstream | `tools/rocket-soc.sh` | ±14 menit |
 | Bitstream NaxRiscv | `CPU=naxriscv SOC=nax tools/rocket-soc.sh`; 8 miss: `SOC=nax8` dan `CPU_ARGS="--scala-file gen.scala --scala-file $PWD/fpga/rocket/nax-refill8.scala"` | ±10 menit |
 | Simulasi NaxRiscv dengan port DMA-nya | `SOC=nax tools/test-nax-dma.sh` | setengah menit |
@@ -337,7 +353,7 @@ Yang diperlukan di luar repositori ini:
 
 Langkah-langkah ini sudah dicoba dari awal sampai akhir pada 21 Desember 2026,
 kecuali membangkitkan Rocket dan menyiapkan LiteX dan Buildroot. Bitstream
-`board-clean.bit` dan image Linux dibangun dari skrip ini. Ke-27 uji di papan
+`board-clean.bit` (daerah pengamatan 2 MiB) dan image Linux dibangun dari skrip ini. Ke-27 uji di papan
 memberi checksum yang benar dan waktu yang setara dengan tabel di atas.
 
 `cmds.txt` cukup berisi `/root/bench/run.sh`. Yang ditulis hanya memori

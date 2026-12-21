@@ -6,7 +6,7 @@
 # the AXI memory; and walk_clean.v alone in tb/tb_walk_clean.v against a random
 # cache, hub and DRAM (8 seeds, half of them with short
 # ranges; Rocket's hub and NaxRiscv's). Then plants one fault at a time in the RTL and
-# requires that the testbench notices each. All runs at once, about 30 s.
+# requires that the testbench notices each. All runs at once, about a minute.
 import os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -25,12 +25,19 @@ FAULTS = [   # name, file, text, its replacement; those in C run in tb_walk_clea
     ("clean: write-backs not connected", W, ".m_aw(cpu_aw)", ".m_aw(1'b0)"),
     ("clean: batch request lost", W, "ar_slot && !c_v", "ar_slot"),
     ("clean: done before the last write", C, "if (owed == 0) begin", "if (1) begin"),
-    ("clean: lines outside not read", C, "bit_b || !s1_in", "bit_b"),
+    ("clean: lines outside not read", C, "bit_b | {8{!s1_in}}", "bit_b"),
     ("clean: short reads counted", C, "m_ar && (m_ar_line || UPGRADE != 0);", "m_ar;"),
-    ("clean: write-back not seen", C, "aw_q && inside(aw_l) && !init", "1'b0"),
+    ("clean: write-back not seen", C, "aw_q && inside(aw_l[25:3]) && !init", "1'b0"),
     ("clean: bits start as clear", C, "assign b_d = init;", "assign b_d = 1'b0;"),
-    ("clean: done at the request", C, "- (s1_go && !hit) - back;", "- (s1_go && !hit) - send;"),
-    ("clean: outside clears inside", C, "inside = on && line[25:RW] == region;", "inside = on;"),
+    ("clean: done at the request", C, "- missed - back;", "- missed - send;"),
+    ("clean: outside clears inside", C, "inside = on && in_window(group - region);", "inside = on;"),
+    ("clean: region taken as aligned", C, "in_window(group - region);", "group[22:RW-3] == region[22:RW-3];"),
+    ("clean: lines before the range", C, "s1_m <= from & upto;", "s1_m <= upto;"),
+    ("clean: lines after the range", C, "s1_m <= from & upto;", "s1_m <= from;"),
+    ("clean: one line of a group read", C, "s1_m <= take ? rest : hits;", "s1_m <= 8'd0;"),
+    ("clean: a group's hits forgotten", C, "(hits == 0 || (take && rest == 0));", "(hits == 0 || take);"),
+    # not here: a clear that wins over a set of the same line and cycle. It happens, but
+    # our own read follows and takes the CPU's right to write, so it does no harm.
 ]
 OUT = "target/tb"
 os.makedirs(OUT, exist_ok=True)

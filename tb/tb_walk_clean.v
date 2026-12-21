@@ -22,7 +22,7 @@
 module tb_walk_clean;
     parameter HUB_UPGRADE = 0, UPGRADE = HUB_UPGRADE;
     localparam RW = 6, NL = 96;                 // lines 0..63 are the region
-    localparam [31:0] BASE = 32'h80400000;
+    localparam [31:0] BASE = 32'h80400a00;      // not a multiple of the region's 4 KiB
     reg clk = 0, rst = 1;
     always #5 clk = ~clk;
 

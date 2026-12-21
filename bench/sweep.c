@@ -21,8 +21,8 @@
 //   SN method ns ns ...
 // for each method. Tables above 2 MiB need huge pages that lie one after the
 // other in DRAM; points for which there are not enough are left out ("SX").
-// walk_clean watches the first 2 MiB only, so there "hand" reads every line
-// of the rest.
+// walk_clean watches 16 MiB from the first one (2 MiB before 2026-12-21: there
+// "hand" read every line of the rest).
 // With -DHOST: no walker, one repetition: the checksums to compare with.
 #define _GNU_SOURCE                    // mremap
 #include <stdint.h>
