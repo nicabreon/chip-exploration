@@ -8,8 +8,15 @@
 // Port a writes whole lines. Port b may write too (the walker of system S2,
 // which owns its table): b_wmask says which 32-bit words. IDW is the width of
 // the ids (5 for S1, 6 for S2, whose walker uses ids 32-63).
+// MQ limits the controller: while MQ requests are unfinished (waiting here, or
+// taken by the DRAM model and their line not yet on the bus) port b is
+// refused, b_ready low; b must then hold its request unchanged, which is
+// checked. Port a is never refused: the core's cache has no way to wait, and at
+// most its MSHRs (and the lines they evict) outstanding. So the walker sees the
+// limit and gives way. MQ = 0: no limit, b_ready always high.
 module mem_arb #(
-    parameter IDW = 5
+    parameter IDW = 5,
+    parameter MQ = 0
 ) (
     input  wire           clk,
     input  wire           a_req,
@@ -18,11 +25,13 @@ module mem_arb #(
     input  wire [511:0]   a_wdata,
     input  wire [3:0]     a_id,
     input  wire           b_req,
+    output wire           b_ready,
     input  wire           b_we,
     input  wire [31:0]    b_addr,
     input  wire [511:0]   b_wdata,
     input  wire [15:0]    b_wmask,
     input  wire [IDW-1:0] b_id,
+    input  wire [31:0]    m_pend,      // requests unfinished in the DRAM model
     output reg            m_req,
     output reg            m_we,
     output reg            m_near,
@@ -39,6 +48,23 @@ module mem_arb #(
     reg [IDW-1:0] q_id [0:D-1];
     integer h = 0, t = 0;
     wire [IDW-1:0] a_idw = a_id;
+    assign b_ready = MQ == 0 || m_pend + (t - h) < MQ;
+    wire b_take = b_req && b_ready;
+    integer refused = 0;               // cycles, counted for the testbench
+
+    // a refused request must stay as it is
+    reg                  r_v = 1'b0;
+    reg [IDW+32+512+16:0] r_was;
+    wire [IDW+32+512+16:0] r_is = {b_we, b_addr, b_wdata, b_wmask, b_id};
+    always @(posedge clk) begin
+        if (r_v && !(b_req && r_is === r_was)) begin
+            $display("mem_arb: a refused request changed");
+            $finish;
+        end
+        r_v <= b_req && !b_ready;
+        r_was <= r_is;
+        if (b_req && !b_ready) refused = refused + 1;
+    end
 
     // what goes to DRAM this cycle: the oldest waiting, else a, else b
     always @(*) begin
@@ -64,7 +90,7 @@ module mem_arb #(
             m_wdata = a_wdata;
             m_wmask = 16'hffff;
             m_id = a_idw;
-        end else if (b_req) begin
+        end else if (b_take) begin
             m_req = 1'b1;
             m_we = b_we;
             m_near = 1'b1;
@@ -87,12 +113,12 @@ module mem_arb #(
                 q_wdata[n % D] <= a_wdata; q_wmask[n % D] <= 16'hffff; q_id[n % D] <= a_idw;
                 n = n + 1;
             end
-            if (b_req) begin
+            if (b_take) begin
                 q_we[n % D] <= b_we; q_near[n % D] <= 1'b1; q_addr[n % D] <= b_addr;
                 q_wdata[n % D] <= b_wdata; q_wmask[n % D] <= b_wmask; q_id[n % D] <= b_id;
                 n = n + 1;
             end
-        end else if (a_req && b_req) begin
+        end else if (a_req && b_take) begin
             q_we[n % D] <= b_we; q_near[n % D] <= 1'b1; q_addr[n % D] <= b_addr;
             q_wdata[n % D] <= b_wdata; q_wmask[n % D] <= b_wmask; q_id[n % D] <= b_id;
             n = n + 1;

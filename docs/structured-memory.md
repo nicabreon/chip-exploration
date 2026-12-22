@@ -608,8 +608,8 @@ flip-flops:
 | Hash in one cycle (first version) | 752 ps | 1.3 GHz |
 | Hash in three steps (now; the slowest step) | 329 ps | 3.0 GHz |
 | Same-bucket check, 8 / 16 contexts | 221 / 226 ps | 4.5 / 4.4 GHz |
-| **Whole walker**, 8 DRAM requests queued | 1,277 ps | **0.8 GHz** |
-| **Whole walker**, 16 DRAM requests queued | 1,417 ps | **0.7 GHz** |
+| **Whole walker**, 8 DRAM requests queued | 1,288 ps | **0.8 GHz** |
+| **Whole walker**, 16 DRAM requests queued | 1,334 ps | **0.7 GHz** |
 
 - **The slowest path starts where a line arrives from DRAM:** in one cycle the walker
   picks words out of the line, compares the key, computes the next address and queues
@@ -629,6 +629,21 @@ crossing's cost is counted.
 The rule to test: **the walker's clock has to keep up with the DRAM channel, not with the
 core.** The modelled channel delivers a line every 4 ns, so a walker that takes one line
 a cycle needs at least 0.25 GHz.
+
+### When the DRAM controller says wait
+A real controller has a queue of finite size and refuses a request when it is full. The
+first version of S2 never asked. Now:
+- **A request stays on the walker's outputs, unchanged, until the controller takes it.**
+  Its cache and the queue between the clocks do the same. Lines coming back are always
+  taken, so nothing can lock up.
+- **The walker's own queue cannot overflow while it waits:** each operation can have at
+  most two writes and one read in it.
+- **A batch result counts as written only once the controller has it.** Before, the
+  walker assumed that two cycles after sending were enough. With a controller that
+  refuses, the core could then have read an old result.
+
+`MQ` in `tb/tb_rv32_dram.v` limits the modelled controller to so many unfinished
+requests.
 
 ### How it was measured (`bench/kvmix.c`, `tools/sweep-kv.sh`)
 - 2,048 operations on hashget's table (16,384 keys, 8,192 buckets, the same skewed keys),
@@ -674,7 +689,30 @@ Core at 1 GHz, 16 MSHRs, 16 contexts (best software 209.8, 186.5, 180.3; S1 42.1
 | 10% writes | 46.5 | 64.3 | 25.9 | 26.2 |
 | 50% writes | 54.5 | 67.5 | 28.4 | 28.7 |
 
+How large the controller's queue must be (`MQ`; core and walker at 1 GHz, 16 contexts, GETs
+only; raw data in `results/sim-kv-wait.txt`):
+
+| Requests the controller holds | Registers | Registers, 256 lines | Batch | Batch, 256 lines |
+| --- | --- | --- | --- | --- |
+| no limit | 45.8 | 45.0 | 40.0 | 25.7 |
+| 32 | 45.7 | 45.0 | 39.8 | 25.8 |
+| 16 | 45.8 | 45.0 | 41.3 | 25.9 |
+| 8 | 53.9 | 45.1 | 58.7 | 34.3 |
+| 4 | 96.7 | 52.7 | 105.5 | 60.3 |
+
+And the first table's system again (core at 4 GHz, S2 at 0.5 GHz, through registers, 256
+lines), against the same best software:
+
+| Mix | No limit | 16 requests | 8 requests |
+| --- | --- | --- | --- |
+| GETs only | 26.7 (2.39×) | 26.8 (2.38×) | 30.0 (2.13×) |
+| 10% writes | 26.8 (2.97×) | 26.8 (2.96×) | 29.6 (2.68×) |
+| 50% writes | 28.2 (4.30×) | 28.2 (4.29×) | 31.2 (3.88×) |
+
 ### What we read from it
+- **A controller that holds as many requests as the walker has contexts costs almost
+  nothing:** at most 5% in a batch, nothing through registers. With half as many it costs
+  up to about a half more time, and S2 with a cache still leads.
 - **Writes no longer hurt.** S1 loses as soon as the table changes: 0.90× with 10% writes
   and 0.54× with 50% at 4 GHz. S2 wins in every mix, and by more the more is written,
   because the software gets slower and S2 hardly does.
@@ -699,6 +737,15 @@ Core at 1 GHz, 16 MSHRs, 16 contexts (best software 209.8, 186.5, 180.3; S1 42.1
   reused, a write that misses the cache, and two ways of keeping a line that was written
   while it was on its way. The last two never changed a benchmark's checksum, so
   `tb/tb_walker_cache.v` forces that order of events on the cache alone.
+- `tools/test-kv-wait.sh`: the walker alone against a memory that refuses at random, up to
+  400 cycles on end, returns lines in any order and gives a read the contents of the moment
+  it was taken. Nine configurations give the results of a plain key-value model. Ten
+  runs with nine planted faults are all noticed, among them the old way of counting batch
+  results, and the two ways of keeping a written line that no benchmark shows.
+- With no limit the waiting changes nothing: of 8 runs at 1 GHz compared with the version
+  before, 6 are equal in every count, and the two batches without a cache differ by less
+  than 0.5%, since their results are counted a cycle earlier. The tables of batches
+  above, except the one with `MQ`, are from before.
 - `tools/test-walker-cache.sh` passes with the extended cache, and `tools/test-dram.sh`
   gives the cycles of `results/dram-s0.txt` for every default run.
 
@@ -710,8 +757,12 @@ Core at 1 GHz, 16 MSHRs, 16 contexts (best software 209.8, 186.5, 180.3; S1 42.1
   0.5 GHz with a cache would lead by 1.8×, not 2.4×.
 - **Writing the batch's list is not counted:** it is input, made before the measured region.
   In the software's favour, its bucket numbers are input too, while S2 hashes each key.
-- **The DRAM controller always accepts a request.** A real one has finite queues, so the
-  walker needs a way to be told to wait.
+- **Only the walker is refused.** The core's cache is always served, so the software's times
+  do not include a limited controller. The model limits the number of requests in all;
+  LiteDRAM on the board has a queue for each bank.
+- The clock estimate is for walker queues of 8 and 16 requests. To wait safely the queue
+  needs at least 36 entries with 8 contexts and 60 with 16, which makes the slowest path
+  longer.
 - 32-bit keys and values, a table of fixed size, at most 256 freed nodes kept.
 - The core is the simple in-order one of the earlier steps.
 
@@ -728,6 +779,6 @@ Core at 1 GHz, 16 MSHRs, 16 contexts (best software 209.8, 186.5, 180.3; S1 42.1
 4. S1 for chase: a rearranger on the memory side. For embed: walker +
    adder (done on the board, `docs/walker-board.md`; not yet in this simulation).
 5. S2 (step 9) on the board: the only place to prove it under Linux with virtual
-   addresses. It first needs a wait signal from the DRAM controller.
+   addresses. The wait signal it needs is there; next is connecting it to LiteDRAM.
 6. Sensitivity tests: latency 50, 100, 150 ns, data size, and key skew. (The clock,
    which is latency in cycles, and the MSHRs and AMAC slots: step 7.)

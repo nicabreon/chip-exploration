@@ -19,6 +19,9 @@
 //   it might lack that write.
 // - w_nc marks a request that is not to be cached (S2's lists of operations
 //   and results): a read neither looks nor is kept.
+// - The controller may refuse (d_ready low): the request on its way to DRAM
+//   stays, and the walker's next one waits (w_ready low), a hit too. S1's
+//   walker cannot wait; its system ties d_ready high, and w_ready then is.
 // - inv drops every line. In S1 the system pulses it when the core hands a
 //   table over (the cache clean of tb/tb_rv32_dram.v), so lines of an old
 //   table are not used; a line asked for before inv is passed on but not
@@ -40,6 +43,7 @@ module walker_cache #(
     input  wire           inv,
     // from the walker
     input  wire           w_req,
+    output wire           w_ready,
     input  wire           w_we,
     input  wire           w_nc,
     input  wire [31:0]    w_addr,
@@ -52,7 +56,9 @@ module walker_cache #(
     // to the controller's queue, and the DRAM answers (all of them: the
     // core's cache shares the bus; walker ids have their top bit set)
     output reg            d_req,
+    input  wire           d_ready,
     output reg            d_we,
+    output reg            d_nc,
     output reg  [31:0]    d_addr,
     output reg  [511:0]   d_wdata,
     output reg  [15:0]    d_wmask,
@@ -69,12 +75,14 @@ module walker_cache #(
     reg [511:0]     dat [0:LINES-1];
 
     // lookup
-    wire          rd = w_req && !w_we;
+    assign        w_ready = !d_req || d_ready;
+    wire          take = w_req && w_ready;
+    wire          rd = take && !w_we;
     wire [IW-1:0] idx = w_addr[6 + IW - 1:6];
     wire [TW-1:0] tag = w_addr[31:6 + IW];
     wire          here = vld[idx] && tg[idx] == tag;
     wire          hit = rd && !w_nc && here;
-    wire          wr = w_req && w_we;
+    wire          wr = take && w_we;
 
     // lines asked of DRAM, by slot: where they go, and whether to keep them
     reg [31:0]    pa [0:NS-1];
@@ -110,12 +118,15 @@ module walker_cache #(
             qt <= 0;
         end else begin
             // a miss or a write goes on to DRAM one cycle late
-            d_req <= w_req && !hit;
-            d_we <= w_we;
-            d_addr <= w_addr;
-            d_wdata <= w_wdata;
-            d_wmask <= w_wmask;
-            d_id <= w_id;
+            if (w_ready) begin
+                d_req <= w_req && !hit;
+                d_we <= w_we;
+                d_nc <= w_nc;
+                d_addr <= w_addr;
+                d_wdata <= w_wdata;
+                d_wmask <= w_wmask;
+                d_id <= w_id;
+            end
             if (rd && !hit) begin
                 pa[w_id[SW-1:0]] <= w_addr;
                 pkeep[w_id[SW-1:0]] <= !w_nc;

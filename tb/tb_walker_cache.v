@@ -22,10 +22,10 @@ module tb_walker_cache;
     wire [15:0]  d_wmask;
     walker_cache #(.LINES(4), .IW(2), .IDW(6)) wc (
         .clk(clk), .rst(rst), .inv(1'b0),
-        .w_req(w_req), .w_we(w_we), .w_nc(1'b0), .w_addr(w_addr),
+        .w_req(w_req), .w_ready(), .w_we(w_we), .w_nc(1'b0), .w_addr(w_addr),
         .w_wdata(512'd2), .w_wmask(16'd1), .w_id(w_id),
         .w_rvalid(w_rvalid), .w_rid(w_rid), .w_rdata(w_rdata),
-        .d_req(d_req), .d_we(d_we), .d_addr(d_addr), .d_wdata(d_wdata), .d_wmask(d_wmask),
+        .d_req(d_req), .d_ready(1'b1), .d_nc(), .d_we(d_we), .d_addr(d_addr), .d_wdata(d_wdata), .d_wmask(d_wmask),
         .d_id(d_id), .d_rvalid(d_rvalid), .d_rid(d_rid), .d_rdata(512'd1)  // 1: before the write
     );
     integer k, i, asked, bad = 0;

@@ -9,6 +9,8 @@
 // too), at the same registers, with 6-bit DRAM ids (its own 32-63).
 // WDIV (only with KV) gives that walker and its cache a clock of their own,
 // 1/WDIV of the core's, behind the queues of tb/wk_bridge.v.
+// MQ (only with KV) makes the controller finite: it refuses the walker while
+// MQ requests are unfinished (tb/mem_arb.v). Default 0: no limit.
 // While the cache waits for DRAM it stops
 // the clock of the core and of its instruction port (a latch clock gate, as
 // a chip would have). Code, stack and small data stay in the 64 KiB on-chip
@@ -71,6 +73,9 @@
 `ifndef WCIW
 `define WCIW 1
 `endif
+`ifndef MQ
+`define MQ 0
+`endif
 // DRAM ids: cache 0-15, S1 walker 16-31, S2 walker 32-63
 `ifdef KV
 `define IDW 6
@@ -105,7 +110,10 @@ module tb_rv32_dram;
     wire [31:0]  caddr, maddr;
     wire [511:0] cwd, mwd, mrd;
     wire [15:0]  mwm;
-    wire         wreq, wwe, wwait;
+    wire         wreq, wrdy, wwe, wnc, wwait;
+    wire [31:0]  mpend;
+    // a line of batch results is at the controller
+    wire         wposted = wreq & wrdy & wwe & wnc & ~rst;
     wire [31:0]  waddr, wrdata, s_rd;
     wire [511:0] wwd;
     wire [15:0]  wwm;
@@ -154,13 +162,13 @@ module tb_rv32_dram;
     // the walker of system S1 (or S2), registers at 0x20000; idle unless a
     // program uses it
     wire w_sel = sa[31:16] == 16'h0002;
-    wire         wk_req, wk_we, wk_nc, wk_rv;
+    wire         wk_req, wk_rdy, wk_we, wk_nc, wk_rv;
     wire [31:0]  wk_addr;
     wire [511:0] wk_wd, wk_rd;
     wire [15:0]  wk_wm;
     wire [`IDW-1:0] wk_id, wk_rid;
     // the walker side of the DRAM port: the controller's, or the bridge's
-    wire         xreq, xwe, xrv;
+    wire         xreq, xrdy, xwe, xnc, xposted, xrv;
     wire [31:0]  xaddr;
     wire [511:0] xwd, xrd;
     wire [15:0]  xwm;
@@ -173,15 +181,19 @@ module tb_rv32_dram;
         .rst(rst), .clk(clk), .wclk(wclk),
         .c_en(se & w_sel), .c_we(swe != 4'b0), .c_addr(sa[7:0]), .c_wdata(sw),
         .c_rdata(wrdata), .c_wait(wwait),
-        .m_req(wreq), .m_we(wwe), .m_addr(waddr), .m_wdata(wwd), .m_wmask(wwm), .m_id(wid),
+        .m_req(wreq), .m_ready(wrdy), .m_posted(wposted), .m_we(wwe), .m_nc(wnc), .m_addr(waddr), .m_wdata(wwd), .m_wmask(wwm), .m_id(wid),
         .m_rvalid(mrv & mrid[`IDW-1]), .m_rid(mrid), .m_rdata(mrd),
         .w_en(k_en), .w_we(k_we), .w_addr(k_addr), .w_wdata(k_wd),
         .w_rdata(k_rd), .w_wait(k_wait),
-        .d_req(xreq), .d_we(xwe), .d_addr(xaddr), .d_wdata(xwd), .d_wmask(xwm), .d_id(xid),
+        .d_req(xreq), .d_ready(xrdy), .d_posted(xposted), .d_we(xwe), .d_nc(xnc),
+        .d_addr(xaddr), .d_wdata(xwd), .d_wmask(xwm), .d_id(xid),
         .d_rvalid(xrv), .d_rid(xrid), .d_rdata(xrd)
     );
 `else
     assign wreq = xreq;
+    assign xrdy = wrdy;
+    assign wnc = xnc;
+    assign xposted = wposted;
     assign wwe = xwe;
     assign waddr = xaddr;
     assign wwd = xwd;
@@ -201,8 +213,8 @@ module tb_rv32_dram;
         .mm_en(se & w_sel), .mm_we(swe != 4'b0), .mm_addr(sa[7:0]), .mm_wdata(sw),
         .mm_rdata(wrdata), .mm_wait(wwait),
 `endif
-        .d_req(wk_req), .d_we(wk_we), .d_nc(wk_nc), .d_addr(wk_addr),
-        .d_wdata(wk_wd), .d_wmask(wk_wm), .d_id(wk_id),
+        .d_req(wk_req), .d_ready(wk_rdy), .d_we(wk_we), .d_nc(wk_nc), .d_addr(wk_addr),
+        .d_wdata(wk_wd), .d_wmask(wk_wm), .d_id(wk_id), .d_posted(xposted),
         .d_rvalid(wk_rv), .d_rid(wk_rid), .d_rdata(wk_rd)
     );
     wire         wc_inv = 1'b0;    // S2: only the walker writes its table
@@ -218,6 +230,10 @@ module tb_rv32_dram;
         .d_req(wk_req), .d_addr(wk_addr), .d_id(wk_id),
         .d_rvalid(wk_rv), .d_rid(wk_rid), .d_rdata(wk_rd)
     );
+    initial if (`MQ != 0) begin
+        $display("tb_rv32_dram: S1's walker cannot wait, MQ needs KV");
+        $finish;
+    end
     assign wk_we = 1'b0;
     assign wk_nc = 1'b0;
     assign wk_wd = 512'd0;
@@ -230,10 +246,10 @@ module tb_rv32_dram;
     generate if (`WCACHE > 0) begin : wcb
         walker_cache #(.LINES(`WCACHE), .IW(`WCIW), .IDW(`IDW)) wc (
             .clk(wclk), .rst(rst), .inv(wc_inv),
-            .w_req(wk_req), .w_we(wk_we), .w_nc(wk_nc), .w_addr(wk_addr),
+            .w_req(wk_req), .w_ready(wk_rdy), .w_we(wk_we), .w_nc(wk_nc), .w_addr(wk_addr),
             .w_wdata(wk_wd), .w_wmask(wk_wm), .w_id(wk_id),
             .w_rvalid(wk_rv), .w_rid(wk_rid), .w_rdata(wk_rd),
-            .d_req(xreq), .d_we(xwe), .d_addr(xaddr), .d_wdata(xwd), .d_wmask(xwm), .d_id(xid),
+            .d_req(xreq), .d_ready(xrdy), .d_we(xwe), .d_nc(xnc), .d_addr(xaddr), .d_wdata(xwd), .d_wmask(xwm), .d_id(xid),
             .d_rvalid(xrv), .d_rid(xrid), .d_rdata(xrd)
         );
         wire [31:0] hits, misses;
@@ -242,6 +258,8 @@ module tb_rv32_dram;
     end else begin : wcb
         wire [31:0] hits = 32'd0, misses = 32'd0;
         assign xreq = wk_req;
+        assign wk_rdy = xrdy;
+        assign xnc = wk_nc;
         assign xwe = wk_we;
         assign xaddr = wk_addr;
         assign xwd = wk_wd;
@@ -257,18 +275,18 @@ module tb_rv32_dram;
     // the controller is in reset with the rest: requests then are ignored (a
     // netlist's flip-flops power up at any value, so before the first reset
     // edge its outputs are arbitrary)
-    mem_arb #(.IDW(`IDW)) arb (
+    mem_arb #(.IDW(`IDW), .MQ(`MQ)) arb (
         .clk(clk),
         .a_req(creq & ~rst), .a_we(cwe), .a_addr(caddr), .a_wdata(cwd), .a_id(cid),
-        .b_req(wreq & ~rst), .b_we(wwe), .b_addr(waddr), .b_wdata(wwd), .b_wmask(wwm),
-        .b_id(wid),
+        .b_req(wreq & ~rst), .b_ready(wrdy), .b_we(wwe), .b_addr(waddr), .b_wdata(wwd), .b_wmask(wwm),
+        .b_id(wid), .m_pend(mpend),
         .m_req(mreq), .m_we(mwe), .m_near(mnear), .m_addr(maddr), .m_wdata(mwd),
         .m_wmask(mwm), .m_id(mid)
     );
     dram_model #(.T_HIT(`T_HIT), .T_MISS(`T_MISS), .T_NEAR(`T_NEAR),
                  .T_BUS(`T_BUS), .T_RC(`T_RC), .IDW(`IDW)) dram (
         .clk(clk), .m_req(mreq), .m_we(mwe), .m_near(mnear), .m_addr(maddr), .m_wdata(mwd),
-        .m_wmask(mwm), .m_id(mid), .m_rvalid(mrv), .m_rid(mrid), .m_rdata(mrd)
+        .m_wmask(mwm), .m_id(mid), .m_pend(mpend), .m_rvalid(mrv), .m_rid(mrid), .m_rdata(mrd)
     );
 
     // counters: 0 cycles, 1 instret, 2 ireads, 3 sreads, 4 swrites, 5 dhits,
@@ -336,6 +354,7 @@ module tb_rv32_dram;
             if (`WCACHE > 0)
                 $display("wcache lines %0d hits %0d misses %0d", `WCACHE,
                          wcb.hits, wcb.misses);
+            if (`MQ > 0) $display("mq %0d refused %0d", `MQ, arb.refused);
             $finish;
         end
 `ifdef VCD
@@ -386,7 +405,7 @@ module tb_rv32_dram;
 `endif
             c[9] = c[9] + hold;
             c[10] = c[10] + (creq & ~cwe);
-            c[11] = c[11] + (wk_req & ~wk_we & wtick);   // lines the walker reads, hit or not
+            c[11] = c[11] + (wk_req & wk_rdy & ~wk_we & wtick);   // lines the walker reads, hit or not
         end
         if (c[0] > `MAXCYC) begin
             $display("TIMEOUT cycles %0d instret %0d pc %08x", c[0], c[1], ia);

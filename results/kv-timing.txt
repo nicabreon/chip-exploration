@@ -13,7 +13,7 @@ hash3                logic    205 ps + flip-flop 75 ps =   279 ps   3.6 GHz   12
                      from pi44 (\x [22]) to po29 (\y [29])
 
 ## tools/kv-timing.sh
-walker-8-8-2-4       logic   1203 ps + flip-flop 75 ps =  1277 ps   0.8 GHz   65640 gates  (249 s)
-                     from pi4304 (\d_rid [1]) to po1907 ($memory\oq_addr$wrmux[3][4][0]$y$22066 [26])
-walker-16-32-8-16    logic   1342 ps + flip-flop 75 ps =  1417 ps   0.7 GHz   109816 gates  (316 s)
-                     from pi594 (\d_rid [0]) to po2048 ($memory\oq_addr$wrmux[6][4][0]$y$35481 [19])
+walker-8-8-2-4       logic   1214 ps + flip-flop 75 ps =  1288 ps   0.8 GHz   65739 gates  (219 s)
+                     from pi394 (\d_rid [1]) to po4721 ($memory\oq_wmask$wrmux[5][4][0]$y$21745 [4])
+walker-16-32-8-16    logic   1259 ps + flip-flop 75 ps =  1334 ps   0.7 GHz   109924 gates  (311 s)
+                     from pi101 (\caddr[0] [2]) to po2265 ($memory\oq_addr$wrmux[13][4][0]$y$34304 [18])

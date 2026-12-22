@@ -29,6 +29,9 @@
 // - A request with m_near set comes from a unit beside the controller (the
 //   walker of system S1) rather than through the cache: its latency is
 //   T_NEAR cycles shorter. The default 0 gives it no such advantage.
+// - m_pend: requests taken whose line has not been on the bus yet, reads and
+//   writes. The model itself takes any number; tb/mem_arb.v uses the count to
+//   be a controller of finite size.
 module dram_model #(
     parameter LINES = 32768,       // 2 MiB
     parameter LW = 15,             // log2(LINES)
@@ -53,6 +56,7 @@ module dram_model #(
     input  wire [511:0]   m_wdata,
     input  wire [15:0]    m_wmask,
     input  wire [IDW-1:0] m_id,
+    output reg  [31:0]    m_pend,
     output reg            m_rvalid,
     output reg  [IDW-1:0] m_rid,
     output reg  [511:0]   m_rdata
@@ -62,6 +66,7 @@ module dram_model #(
     reg [7:0]   open_ok;
     integer     bank_free [0:7];
     reg         busy_slot [0:RING-1];
+    reg         wr_slot [0:RING-1];    // a write's line goes over the bus from here
     reg         q_v [0:MAXQ-1];
     integer     q_t [0:MAXQ-1];
     reg [IDW-1:0] q_id [0:MAXQ-1];
@@ -69,10 +74,15 @@ module dram_model #(
 
     integer i, k, now = 0, start, ready, t, ok, nq;
     integer reads = 0, writes = 0, acts = 0, row_hits = 0, max_out = 0, outstanding = 0;
+    integer wpend = 0;
     initial begin
         for (i = 0; i < LINES; i = i + 1) mem[i] = 512'd0;
         for (i = 0; i < 8; i = i + 1) bank_free[i] = 0;
-        for (i = 0; i < RING; i = i + 1) busy_slot[i] = 1'b0;
+        for (i = 0; i < RING; i = i + 1) begin
+            busy_slot[i] = 1'b0;
+            wr_slot[i] = 1'b0;
+        end
+        m_pend = 0;
         for (i = 0; i < MAXQ; i = i + 1) q_v[i] = 1'b0;
         open_ok = 8'd0;
         m_rvalid = 1'b0;
@@ -96,6 +106,10 @@ module dram_model #(
                 outstanding = outstanding - 1;
             end
         busy_slot[now % RING] = 1'b0;
+        if (wr_slot[now % RING]) begin
+            wr_slot[now % RING] = 1'b0;
+            wpend = wpend - 1;
+        end
         if (m_req) begin
             start = now > bank_free[bank] ? now : bank_free[bank];
             if (rhit) begin
@@ -125,6 +139,8 @@ module dram_model #(
             for (i = 0; i < T_BUS; i = i + 1) busy_slot[(t + i) % RING] = 1'b1;
             if (m_we) begin
                 writes = writes + 1;
+                wr_slot[t % RING] = 1'b1;
+                wpend = wpend + 1;
                 for (i = 0; i < 16; i = i + 1)
                     if (m_wmask[i]) mem[line][i * 32 +: 32] = m_wdata[i * 32 +: 32];
             end else begin
@@ -143,6 +159,7 @@ module dram_model #(
                 if (outstanding > max_out) max_out = outstanding;
             end
         end
+        m_pend <= outstanding + wpend;
         now = now + 1;
     end
 endmodule

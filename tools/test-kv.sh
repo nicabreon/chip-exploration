@@ -5,7 +5,8 @@
 # with the heaviest mix (m2: about 40% PUT, 10% DELETE), through its
 # registers and in one batch, without a cache and with a cache of 64 lines,
 # and with the walker and its cache at half the core's clock (WDIV, behind
-# tb/wk_bridge.v).
+# tb/wk_bridge.v), and with a controller that refuses the walker while 4 requests
+# are unfinished (MQ; tools/test-kv-wait.sh tests refusals on their own).
 # Then faults are planted in copies of the RTL, each of which must give a
 # wrong checksum or none (the cycle limit):
 #   noclash   operations on one bucket may overlap a write (order lost)
@@ -46,7 +47,7 @@ run() {   # name, program, cache lines, walker source, cache source, more option
         -DWCACHE=$3 -DWCIW=$lw -DMAXCYC=6000000 ${6:-} \
         tb/tb_rv32_dram.v tb/dram_model.v tb/mem_arb.v tb/wk_bridge.v \
         rtl/ref/rv32_core.v rtl/ref/dcache.v rtl/ref/sram_line.v "$4" "$5"
-    vvp -n "$OUT/$1.vvp" | grep -E '^(all|region|wcache|TIMEOUT|dram_model|kv_walker|mem_arb|cross_fifo)' >"$OUT/$1.txt" || true
+    vvp -n "$OUT/$1.vvp" | grep -E '^(all|region|wcache|TIMEOUT|dram_model|kv_walker|mem_arb|cross_fifo|mq)' >"$OUT/$1.txt" || true
     rm -f "$OUT/$1.vvp"
 }
 K=rtl/ref/kv_walker.v
@@ -57,6 +58,8 @@ run kvc kv 64 $K $WC &
 run kvbc kvb 64 $K $WC &
 run kvw kv 0 $K $WC -DWDIV=2 &
 run kvbcw kvb 64 $K $WC -DWDIV=2 &
+run kvq kv 0 $K $WC -DMQ=4 &
+run kvbcwq kvb 64 $K $WC "-DWDIV=2 -DMQ=4" &
 run noclash kv 0 "$OUT/noclash.v" $WC &
 run fullmask kv 0 "$OUT/fullmask.v" $WC &
 run badfree kvb 0 "$OUT/badfree.v" $WC &
@@ -70,9 +73,9 @@ for n in late now; do
     if unit "$OUT/$n.v" | grep -q '^FAIL'; then echo "fault $n: caught (stale line kept)"
     else echo "fault $n: NOT CAUGHT"; fail=1; fi
 done
-for n in kv kvb kvc kvbc kvw kvbcw; do
+for n in kv kvb kvc kvbc kvw kvbcw kvq kvbcwq; do
     if grep -q "^region .*checksum $WANT" "$OUT/$n.txt"; then
-        echo "$n: PASS $(grep -h wcache "$OUT/$n.txt" || true)"
+        echo "$n: PASS $(grep -hE '^(wcache|mq)' "$OUT/$n.txt" | tr '\n' ' ')"
     else
         echo "$n: FAIL want $WANT: $(head -c 200 "$OUT/$n.txt")"; fail=1
     fi

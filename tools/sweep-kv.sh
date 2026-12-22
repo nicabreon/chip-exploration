@@ -13,7 +13,8 @@
 # ("256"), WGHZ (clocks of the S2 walker and its cache in GHz, each a whole
 # fraction of F and behind the queues of tb/wk_bridge.v; default "=", the
 # core's clock and no queues), WALKS (the walker programs, "walk kv kvb"), JOBS (default nproc -
-# 2), KEEP=1 (keep runs that already have a right answer: remove those of a
+# 2), MQ (the controller refuses the S2 walker while MQ requests are
+# unfinished, tb/mem_arb.v; default 0, no limit), KEEP=1 (keep runs that already have a right answer: remove those of a
 # walker whose RTL has changed).
 # Output: target/kvsweep/RUN.txt per simulation, then a table on stdout.
 set -euo pipefail
@@ -24,6 +25,8 @@ MIXES=${MIXES:-m0 m1 m2}
 WCACHES=${WCACHES-256}
 WALKS=${WALKS:-walk kv kvb}
 WGHZ=${WGHZ:-=}
+MQ=${MQ:-0}
+QX=$([ "$MQ" = 0 ] || echo ".q$MQ")          # part of S2's run names
 JOBS=${JOBS:-$(( $(nproc) > 3 ? $(nproc) - 2 : 1 ))}
 OUT=target/kvsweep
 B=target/kv/bin
@@ -43,6 +46,7 @@ for f in $GHZ; do
                     for w in $WGHZ; do
                         case $p$w in walk=) ;; walk*) continue ;; esac
                         x=$([ "$w" = = ] || echo ".w$w")
+                        case $p in kv*) x=$x$QX ;; esac
                         echo "$p.$s.$m.$f.$l$x $p $s $m $f $l $w" >>"$jobs"
                     done
                 done
@@ -57,7 +61,7 @@ one() {   # run name, program, size, mix, GHz, walker cache lines, walker GHz
         touch "$OUT/$n.done"; return 0
     fi
     case $s in 8) w=3 ;; 16) w=4 ;; *) echo "size $s: 8 or 16" >&2; return 1 ;; esac
-    case $p in kv*) kv=-DKV ;; esac
+    case $p in kv*) kv="-DKV -DMQ=$MQ" ;; esac
     if [ "$wg" != = ]; then
         kv="$kv -DWDIV=$(python3 -c "
 r = $f / $wg
@@ -73,12 +77,12 @@ print(int(r))")"
         tb/tb_rv32_dram.v tb/dram_model.v tb/mem_arb.v \
         rtl/ref/rv32_core.v rtl/ref/dcache.v rtl/ref/sram_line.v rtl/ref/walker.v \
         rtl/ref/kv_walker.v rtl/ref/walker_cache.v tb/wk_bridge.v
-    vvp -n "$OUT/$n.vvp" | grep -E '^(region|wcache|TIMEOUT|dram_model|walker|kv_walker|mem_arb|cross_fifo)' >"$OUT/$n.txt" || true
+    vvp -n "$OUT/$n.vvp" | grep -E '^(region|wcache|TIMEOUT|dram_model|walker|kv_walker|mem_arb|cross_fifo|mq)' >"$OUT/$n.txt" || true
     rm -f "$OUT/$n.vvp"
     touch "$OUT/$n.done"
 }
 export -f one
-export OUT B
+export OUT B MQ
 total=$(wc -l <"$jobs")
 t0=$(date +%s)
 # the slowest first (4 GHz, S2 builds its table with PUTs), so the end is not one long run
@@ -93,9 +97,10 @@ while kill -0 $xp 2>/dev/null; do
 done
 wait $xp
 
-python3 - "$OUT" "$B" "$GHZ" "$SIZES" "$MIXES" "$WCACHES" "$WALKS" "$WGHZ" <<'EOF'
+python3 - "$OUT" "$B" "$GHZ" "$SIZES" "$MIXES" "$WCACHES" "$WALKS" "$WGHZ" "$QX" <<'EOF'
 import re, sys
-out, b, ghz, sizes, mixes, wcaches, progs, wghz = sys.argv[1], sys.argv[2], *[a.split() for a in sys.argv[3:]]
+out, b, ghz, sizes, mixes, wcaches, progs, wghz = sys.argv[1], sys.argv[2], *[a.split() for a in sys.argv[3:9]]
+qx = sys.argv[9]
 bad = 0
 def get(n, m):
     global bad
@@ -114,6 +119,8 @@ print("# mixes (DELETE/PUT of 128): m0 0/0, m1 3/10, m2 13/51; size = MSHRs = wa
 print("# walk = S1 (writes by the core, handover), kv = S2 registers, kvb = S2 batch; cL: own cache of L lines")
 if wghz != ["="]:
     print("# @G: the walker and its cache on a clock of G GHz of their own (tb/wk_bridge.v)")
+if qx:
+    print(f"# the controller refuses S2's walker while {qx[2:]} requests are unfinished (tb/mem_arb.v)")
 def label(p, l, w):
     return f"{p}{'' if l == '0' else 'c' + l}{'' if w == '=' else '@' + w}"
 conf = [(p, l, w) for p in progs for l in ["0"] + wcaches for w in wghz if p != "walk" or w == "="]
@@ -126,7 +133,7 @@ for m in mixes:
             r = {p: get(f"{p}.{s}.{m}.{f}.0", m) for p in sw}
             wr = {}
             for p, l, w in conf:
-                wr[label(p, l, w)] = get(f"{p}.{s}.{m}.{f}.{l}{'' if w == '=' else '.w' + w}", m)
+                wr[label(p, l, w)] = get(f"{p}.{s}.{m}.{f}.{l}{'' if w == '=' else '.w' + w}{qx if p != 'walk' else ''}", m)
             if None in r.values() or None in wr.values():
                 continue
             ff = float(f)

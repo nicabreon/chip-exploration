@@ -50,9 +50,9 @@
 // list + 16 i: type, key, value, unused. The walker reads the list a line at
 // a time (NL lines in flight), and writes result i to the word at results +
 // 4 i, a line at a time, in order. 0x3C (R) counts the results written, all
-// with a lower index included; a read of it is answered once the writes it
-// counts are queued at the controller before anything the core asks for
-// later. Neither list is cached by the walker's cache.
+// with a lower index included: those whose line the DRAM controller has taken
+// (d_posted), so the core finds them there. Neither list is cached by the
+// walker's cache.
 //
 // The hash takes three cycles, one shift-add step each (in one cycle it was the
 // slowest path found first, tools/kv-timing.sh); a new operation waits one
@@ -61,8 +61,17 @@
 //
 // DRAM side: ids are 32 + slot (slot < C: a context; C to C + NL - 1: a
 // reader of the operation list), 6 bits; writes carry no id. Requests wait in
-// a queue (OQ) and leave one a cycle; the first of a cycle leaves at once
-// when the queue is empty.
+// a queue (OQ) and leave one a cycle, in order; the first of a cycle leaves
+// at once when the queue is empty.
+// The controller may refuse: a request is taken in a cycle with d_req and
+// d_ready, and stays unchanged on the outputs until then. Lines read must
+// always be taken by the walker (there is no wait the other way). While
+// requests wait, the queue cannot overflow: behind a context's read nothing
+// more of it can follow until that read has left, so each context has at most
+// two writes and one read there, and the lists add NL reads and about LB
+// writes. OQ must be at least 3 C + NL + LB.
+// d_posted: one pulse for each write with d_nc that the controller (not a
+// cache or a clock crossing on the way) has taken.
 //
 // Behavioural in places, for simulation: the queues and stacks are register
 // files with several write ports; a full table or stack ends the simulation.
@@ -76,7 +85,7 @@ module kv_walker #(
     parameter FSW = 8,             // log2(FS)
     parameter LB = 8,              // result lines being gathered
     parameter LBW = 3,             // log2(LB)
-    parameter OQ = 64,             // DRAM requests waiting
+    parameter OQ = 64,             // DRAM requests waiting (>= 3 C + NL + LB)
     parameter OQW = 6              // log2(OQ)
 ) (
     input  wire         clk,
@@ -90,12 +99,14 @@ module kv_walker #(
     output wire         mm_wait,
     // DRAM
     output reg          d_req,
+    input  wire         d_ready,
     output reg          d_we,
     output reg          d_nc,      // not to be cached (the batch lists)
     output reg  [31:0]  d_addr,
     output reg  [511:0] d_wdata,
     output reg  [15:0]  d_wmask,
     output reg  [5:0]   d_id,
+    input  wire         d_posted,
     input  wire         d_rvalid,
     input  wire [5:0]   d_rid,
     input  wire [511:0] d_rdata
@@ -190,7 +201,6 @@ module kv_walker #(
     reg [15:0]  lb_mask [0:LB-1];
     reg [31:0]  f_line;            // next result line to write
     reg [31:0]  done;
-    reg [4:0]   rp1, rp2;          // results of a write that left, 1 and 2 cycles ago
 
     // ------------------------------------------------ a line arrives
     wire          r_any = d_rvalid & d_rid[5];
@@ -256,7 +266,6 @@ module kv_walker #(
     reg [511:0]   oq_wdata [0:OQ-1];
     reg [15:0]    oq_wmask [0:OQ-1];
     reg [5:0]     oq_id [0:OQ-1];
-    reg [4:0]     oq_rn [0:OQ-1];  // results a write carries (batches)
     reg [OQW:0]   oq_h, oq_t;
     wire [OQW:0]  oq_n = oq_t - oq_h;
     wire          oq_room = oq_n <= OQ - 5;          // room for all of a cycle's requests
@@ -266,13 +275,12 @@ module kv_walker #(
     reg [511:0]   n_wdata [0:4];
     reg [15:0]    n_wmask [0:4];
     reg [5:0]     n_id [0:4];
-    reg [4:0]     n_rn [0:4];
     integer       nn;
     task req(input we, input nc, input [31:0] addr, input [511:0] wdata,
-             input [15:0] wmask, input [5:0] id, input [4:0] rn);
+             input [15:0] wmask, input [5:0] id);
         begin
             n_we[nn] = we; n_nc[nn] = nc; n_addr[nn] = {addr[31:6], 6'd0};
-            n_wdata[nn] = wdata; n_wmask[nn] = wmask; n_id[nn] = id; n_rn[nn] = rn;
+            n_wdata[nn] = wdata; n_wmask[nn] = wmask; n_id[nn] = id;
             nn = nn + 1;
         end
     endtask
@@ -282,7 +290,7 @@ module kv_walker #(
         begin
             wd = 512'd0;
             wd[addr[5:2] * 32 +: 32] = v;
-            req(1'b1, 1'b0, addr, wd, 16'd1 << addr[5:2], 6'd0, 5'd0);
+            req(1'b1, 1'b0, addr, wd, 16'd1 << addr[5:2], 6'd0);
         end
     endtask
 
@@ -321,8 +329,6 @@ module kv_walker #(
             l_busy <= {NL{1'b0}};
             l_rdy <= {NL{1'b0}};
             done <= 32'd0;
-            rp1 <= 5'd0;
-            rp2 <= 5'd0;
             oq_h = 0;
             oq_t = 0;
             h0_v <= 1'b0;
@@ -410,7 +416,7 @@ module kv_walker #(
                     caddr[rc] <= r_naddr;
                     cprev[rc] <= r_node ? ra + (next_w << 2) : ra;
                     if (!r_node) chead[rc] <= w_at;
-                    req(1'b0, 1'b0, r_naddr, 512'd0, 16'd0, 6'd32 + rc, 5'd0);
+                    req(1'b0, 1'b0, r_naddr, 512'd0, 16'd0, 6'd32 + rc);
                 end
                 if (r_upd) wr1(ra + (val_w << 2), cval[rc]);
                 if (r_del) begin
@@ -439,7 +445,7 @@ module kv_walker #(
                     wd[(a_addr[5:2] + next_w) * 32 +: 32] = r_head;
                     req(1'b1, 1'b0, a_addr, wd,
                         (16'd1 << (a_addr[5:2] + key_w)) | (16'd1 << (a_addr[5:2] + val_w)) |
-                        (16'd1 << (a_addr[5:2] + next_w)), 6'd0, 5'd0);
+                        (16'd1 << (a_addr[5:2] + next_w)), 6'd0);
                     wr1(cbaddr[rc], a_node + 32'd1);
                 end
                 if (r_done) begin
@@ -467,14 +473,14 @@ module kv_walker #(
                 caddr[c_free] <= s_addr;
                 ctag[c_free] <= rq_tag[rq_hi];
                 rq_h <= rq_h + 1'b1;
-                req(1'b0, 1'b0, s_addr, 512'd0, 16'd0, 6'd32 + c_free, 5'd0);
+                req(1'b0, 1'b0, s_addr, 512'd0, 16'd0, 6'd32 + c_free);
             end
             // batches: ask for a line of the list, push an operation, write a
             // line of results
             if (b_ask && oq_room) begin
                 l_busy[b_rs] <= 1'b1;
                 b_rq_line <= b_rq_line + 32'd1;
-                req(1'b0, 1'b1, b_list + (b_rq_line << 6), 512'd0, 16'd0, 6'd32 + C + b_rs, 5'd0);
+                req(1'b0, 1'b1, b_list + (b_rq_line << 6), 512'd0, 16'd0, 6'd32 + C + b_rs);
             end
             if (b_push) begin
                 h0_v <= 1'b1;
@@ -492,18 +498,16 @@ module kv_walker #(
                 end
             end
             if (f_go && oq_room) begin
-                req(1'b1, 1'b1, b_res + (f_line << 6), lb_data[f_i], f_want, 6'd0,
-                    f_left >= 16 ? 5'd16 : f_left[4:0]);
+                req(1'b1, 1'b1, b_res + (f_line << 6), lb_data[f_i], f_want, 6'd0);
                 lb_mask[f_i] <= 16'd0;
                 f_line <= f_line + 32'd1;
                 if ((f_line + 1) * 16 >= b_n) b_on <= 1'b0;
             end
-            // counted results: queued at the controller by now
-            rp2 <= rp1;
+            // a line of results is at the controller: 16 of them, or the rest
             if (mm_en && mm_we && mm_addr == 8'h38) done <= 32'd0;
-            else done <= done + rp2;
+            else if (d_posted) done <= b_n - done >= 16 ? done + 32'd16 : b_n;
 
-            // send one request, queue the rest
+            // send one request if the last one was taken, queue the rest
 `ifndef SYNTHESIS
             if (oq_n + nn > OQ) begin
                 $display("kv_walker: request queue overflow");
@@ -511,35 +515,37 @@ module kv_walker #(
             end
 `endif
             j = 0;
-            if (oq_h != oq_t) begin
+            if (d_req && !d_ready) begin
+                // refused: it stays, and all of this cycle's wait
+            end else if (oq_h != oq_t) begin
                 d_req <= 1'b1;
                 d_we <= oq_we[oq_h[OQW-1:0]]; d_nc <= oq_nc[oq_h[OQW-1:0]];
                 d_addr <= oq_addr[oq_h[OQW-1:0]]; d_wdata <= oq_wdata[oq_h[OQW-1:0]];
                 d_wmask <= oq_wmask[oq_h[OQW-1:0]]; d_id <= oq_id[oq_h[OQW-1:0]];
-                rp1 <= oq_rn[oq_h[OQW-1:0]];
                 oq_h = oq_h + 1'b1;
             end else if (nn > 0) begin
                 d_req <= 1'b1;
                 d_we <= n_we[0]; d_nc <= n_nc[0]; d_addr <= n_addr[0];
                 d_wdata <= n_wdata[0]; d_wmask <= n_wmask[0]; d_id <= n_id[0];
-                rp1 <= n_rn[0];
                 j = 1;
             end else begin
                 d_req <= 1'b0;
-                rp1 <= 5'd0;
             end
             for (i = 0; i < 5; i = i + 1)
                 if (i >= j && i < nn) begin
                     oq_we[oq_t[OQW-1:0]] = n_we[i]; oq_nc[oq_t[OQW-1:0]] = n_nc[i];
                     oq_addr[oq_t[OQW-1:0]] = n_addr[i]; oq_wdata[oq_t[OQW-1:0]] = n_wdata[i];
                     oq_wmask[oq_t[OQW-1:0]] = n_wmask[i]; oq_id[oq_t[OQW-1:0]] = n_id[i];
-                    oq_rn[oq_t[OQW-1:0]] = n_rn[i];
                     oq_t = oq_t + 1'b1;
                 end
         end
     end
 
 `ifndef SYNTHESIS
+    initial if (OQ < 3 * C + NL + LB) begin
+        $display("kv_walker: OQ must be at least %0d", 3 * C + NL + LB);
+        $finish;
+    end
     always @(posedge clk) if (!rst && mm_en && mm_we && mm_addr == 8'h14 && rq_full) begin
         $display("kv_walker: request queue overflow (core)");
         $finish;
