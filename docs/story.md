@@ -138,8 +138,11 @@ The walker is the strongest candidate so far, but **not yet the answer**. Still 
 
 - **Its energy has not been measured.** This matters most. The original goal was
   performance per watt, and only the speed has been shown.
-- **It has only been tested at 50 MHz** with two small cores. At a high clock the
-  comparison may change, above all for small tables that fit in the cache.
+- **At a high clock its lead shrinks.** The board runs at 50 MHz. In simulation, with
+  DRAM fixed in nanoseconds, the lead falls from 2.9× at 1 GHz to 1.1–1.2× at 4 GHz:
+  the software speeds up with the clock, while the walker waits for DRAM and reads it
+  about twice as often, having no cache. A small cache in the walker is the next thing
+  to try (`docs/structured-memory.md`, step 7).
 - **The walker is only one part.** It lowers the cost on the memory side. The cost of
   choosing inside the CPU core, the finding of chapter 4, has not been touched.
 

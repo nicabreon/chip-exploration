@@ -409,7 +409,8 @@ about 6,000 batch GETs.
 - **Three kinds of workload**, all of our own making: hash tables (all keys present),
   chains, and embedding rows.
 - **50 MHz.** What matters is the ratio, not the milliseconds. At a high clock, DRAM is
-  further away in cycles and the ratio could change.
+  further away in cycles and the ratio changes: in simulation the walker's lead falls
+  from 2.9× at 1 GHz to 1.1–1.2× at 4 GHz (`docs/structured-memory.md`, step 7).
 
 ## Learned along the way
 

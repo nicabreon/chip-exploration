@@ -33,7 +33,10 @@ module dram_model #(
     parameter T_BUS = 4,
     parameter T_RC = 45,
     parameter IDW = 5,
-    parameter MAXQ = 64
+    parameter MAXQ = 64,
+    // cycles of bus schedule kept ahead; grows with T_BUS, so a slower bus
+    // (a faster core, tools/sweep-ghz.sh) does not run past it
+    parameter RING = 512 * T_BUS
 ) (
     input  wire           clk,
     input  wire           m_req,
@@ -46,7 +49,6 @@ module dram_model #(
     output reg  [IDW-1:0] m_rid,
     output reg  [511:0]   m_rdata
 );
-    localparam RING = 2048;
     reg [511:0] mem [0:LINES-1];
     reg [13:0]  open_row [0:7];
     reg [7:0]   open_ok;

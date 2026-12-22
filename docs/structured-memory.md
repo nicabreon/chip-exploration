@@ -419,6 +419,70 @@ S1's time includes handing over the table from the cache to DRAM, 0.5 ms on aver
 - The first batch-command bitstream answered one in 1.4 million GETs wrongly. It has
   been fixed and the numbers were measured again (`docs/walker-board.md`).
 
+## Step 7: the walker at a higher clock (simulation, done, time only)
+
+### The question
+The board runs at 50 MHz. At a higher clock DRAM stays as slow in nanoseconds but
+gets further away in cycles, while the core's own work gets faster. Does the walker's
+lead survive that?
+
+### How it was measured (`tools/sweep-ghz.sh`)
+- The step 5 systems, unchanged, with **DRAM fixed in nanoseconds**: every DRAM time
+  in cycles is its 1 GHz value times the clock in GHz (row miss 100 ns, row hit
+  60 ns, bank busy 45 ns, one line per 4 ns on the bus). The core, its cache and the
+  walker all run at that clock.
+- hashget, 2,048 GETs, the same table and checksum as in step 5.
+- **The software gets its best chance at each point:** plain, prefetch 2, 4, 8 and
+  16 GETs ahead, AMAC with 8 slots, and AMAC with 16 where the cache has 16 MSHRs.
+  The fastest of these is the reference.
+- Two sizes of the same hardware: 8 MSHRs and 8 walker contexts (as in step 5),
+  and 16 of each.
+- 1 GHz with 8 is exactly step 5 again (113,468 and 327,095 cycles).
+
+### Results (ns per GET; raw data in `results/sim-ghz.txt`)
+
+| Clock | Best software, 8 MSHRs | Walker, 8 contexts | Lead | Best software, 16 MSHRs | Walker, 16 contexts | Lead |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.5 GHz | 264.6 (prefetch 2) | 78.4 | **3.38×** | 264.6 (prefetch 2) | 78.4 | **3.38×** |
+| 1 GHz | 159.7 (AMAC 8) | 55.4 | **2.88×** | 159.7 (AMAC 8) | 43.2 | **3.70×** |
+| 2 GHz | 79.7 (AMAC 8) | 54.7 | **1.46×** | 79.7 (AMAC 8) | 40.8 | **1.96×** |
+| 3 GHz | 62.3 (AMAC 8) | 54.4 | **1.14×** | 62.3 (AMAC 8) | 40.1 | **1.55×** |
+| 4 GHz | 59.6 (AMAC 8) | 54.4 | **1.10×** | 49.0 (AMAC 16) | 39.4 | **1.24×** |
+
+All 75 runs give the host's checksum.
+
+### What we read from it
+- **The walker's lead shrinks as the clock rises:** from 2.9× at 1 GHz to 1.1× at
+  4 GHz with 8 contexts, and to 1.24× with 16. It does not turn into a loss in this
+  range, but it comes close.
+- **The software speeds up with the clock, the walker does not.** AMAC goes from 160
+  to 60 ns per GET, because most of its time is its 125 instructions per GET. The
+  walker stays at about 54 ns: 4.26 DRAM reads per GET, one after another, about
+  100 ns each, spread over 8 contexts. A faster clock does not shorten DRAM.
+- **More contexts help less and less.** 16 contexts should halve the walker's time,
+  but it only falls from 54 to 40 ns: with twice as many reads in flight, they wait
+  longer for banks and the bus (an estimate from the numbers above: about 150 ns per
+  read instead of 100).
+- **The walker's extra DRAM reads become its main cost.** It reads 4.26 lines per GET,
+  the software 2.2–2.4, because the walker has no cache for the popular buckets and
+  nodes. At a low clock that does not matter, because the CPU is the bottleneck. At a
+  high clock DRAM is the bottleneck, and reading twice as much costs directly. **A
+  small cache in the walker (next steps, item 3) is therefore the first thing to
+  try**, before more contexts.
+- **This agrees with the board.** There the clock is 50 MHz and the lead is larger
+  (7.2–8.1× for this table): the slower the CPU is next to DRAM, the more the walker
+  wins. The board's numbers cannot be read as the lead at a high clock.
+
+### Limits
+- The core is still the small in-order RV32I with a one-cycle cache. A real 3–4 GHz
+  core is out of order, with larger caches and its own prefetchers, so the software
+  would be stronger still and the lead smaller than shown here.
+- One DRAM channel with fixed nanosecond timings; no row buffer or refresh effects
+  beyond the model's.
+- It assumes the walker and the cache reach that clock. Their timing has not been
+  checked beyond the FPGA.
+- Time only, no energy.
+
 ## Next steps
 1. **An out-of-order reference.** A core that can overlap misses by itself is
    the walker's toughest opponent.
@@ -427,8 +491,9 @@ S1's time includes handing over the table from the cache to DRAM, 0.5 ms on aver
    (`tools/measure-dram-energy.sh` already exists, not yet run to completion).
    This decides whether the 4.26 DRAM reads per GET are covered by the instructions
    that disappear.
-3. A small cache for the walker (popular lines).
+3. A small cache for the walker (popular lines). Step 7 makes this the first
+   thing to try: at a high clock the walker's extra DRAM reads are what limit it.
 4. S1 for chase: a rearranger on the memory side. For embed: walker +
    adder (done on the board, `docs/walker-board.md`; not yet in this simulation).
-5. Sensitivity tests: latency 50, 100, 150 ns, MSHRs and the number of AMAC slots,
-   data size, and key skew.
+5. Sensitivity tests: latency 50, 100, 150 ns, data size, and key skew. (The clock,
+   which is latency in cycles, and the MSHRs and AMAC slots: step 7.)

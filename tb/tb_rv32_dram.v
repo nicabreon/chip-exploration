@@ -38,6 +38,12 @@
 `ifndef T_MISS
 `define T_MISS 100
 `endif
+`ifndef T_BUS
+`define T_BUS 4
+`endif
+`ifndef T_RC
+`define T_RC 45
+`endif
 `ifndef MSHRS
 `define MSHRS 8
 `endif
@@ -128,7 +134,8 @@ module tb_rv32_dram;
         .b_req(wreq & ~rst), .b_addr(waddr), .b_id(wid),
         .m_req(mreq), .m_we(mwe), .m_near(mnear), .m_addr(maddr), .m_wdata(mwd), .m_id(mid)
     );
-    dram_model #(.T_HIT(`T_HIT), .T_MISS(`T_MISS), .T_NEAR(`T_NEAR)) dram (
+    dram_model #(.T_HIT(`T_HIT), .T_MISS(`T_MISS), .T_NEAR(`T_NEAR),
+                 .T_BUS(`T_BUS), .T_RC(`T_RC)) dram (
         .clk(clk), .m_req(mreq), .m_we(mwe), .m_near(mnear), .m_addr(maddr), .m_wdata(mwd),
         .m_id(mid), .m_rvalid(mrv), .m_rid(mrid), .m_rdata(mrd)
     );

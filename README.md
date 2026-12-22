@@ -32,8 +32,11 @@ that nobody has to walk the same road again.
    often than about every 64–128 lookups.
 
 **Where this stands:** the walker is the strongest candidate so far, not the answer.
-Its energy on the board has not been measured, it has only run at 50 MHz, and it
-does nothing yet about the cost of deciding inside the CPU core itself.
+Its energy on the board has not been measured, and it does nothing yet about the cost
+of deciding inside the CPU core itself. The board runs at 50 MHz; in simulation with
+DRAM fixed in nanoseconds, its lead shrinks as the clock rises, from 2.9× at 1 GHz
+to 1.1–1.2× at 4 GHz, because it reads DRAM about twice as often as the software
+(`docs/structured-memory.md`, step 7).
 
 ## Where to read on
 
