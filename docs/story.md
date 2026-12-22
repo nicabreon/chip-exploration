@@ -141,8 +141,10 @@ The walker is the strongest candidate so far, but **not yet the answer**. Still 
 - **At a high clock its lead shrinks.** The board runs at 50 MHz. In simulation, with
   DRAM fixed in nanoseconds, the lead falls from 2.9× at 1 GHz to 1.1–1.2× at 4 GHz:
   the software speeds up with the clock, while the walker waits for DRAM and reads it
-  about twice as often, having no cache. A small cache in the walker is the next thing
-  to try (`docs/structured-memory.md`, step 7).
+  about twice as often, having no cache. A small cache in the walker (16 KiB, as large
+  as the CPU's) brings the reads down to the software's level and the lead at 4 GHz
+  back to 2.0–2.3× (`docs/structured-memory.md`, steps 7 and 8). What that cache costs
+  in energy and area is not measured yet.
 - **The walker is only one part.** It lowers the cost on the memory side. The cost of
   choosing inside the CPU core, the finding of chapter 4, has not been touched.
 

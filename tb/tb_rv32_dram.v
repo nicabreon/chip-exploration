@@ -59,6 +59,13 @@
 `ifndef T_NEAR
 `define T_NEAR 0
 `endif
+// lines of the walker's cache (rtl/ref/walker_cache.v), 0 = none; WCIW = log2
+`ifndef WCACHE
+`define WCACHE 0
+`endif
+`ifndef WCIW
+`define WCIW 1
+`endif
 `ifndef VCD_MARK
 `define VCD_MARK 1
 `endif
@@ -119,9 +126,36 @@ module tb_rv32_dram;
         .clk(clk), .rst(rst),
         .mm_en(se & w_sel), .mm_we(swe != 4'b0), .mm_addr(sa[7:0]), .mm_wdata(sw),
         .mm_rdata(wrdata), .mm_wait(wwait),
-        .d_req(wreq), .d_addr(waddr), .d_id(wid),
-        .d_rvalid(mrv), .d_rid(mrid), .d_rdata(mrd)
+        .d_req(wk_req), .d_addr(wk_addr), .d_id(wk_id),
+        .d_rvalid(wk_rv), .d_rid(wk_rid), .d_rdata(wk_rd)
     );
+    // the walker's own cache, if any, between it and the controller; dropped
+    // when the core hands a table over (its cache clean, a store to 0x30000)
+    wire         wk_req, wk_rv;
+    wire [31:0]  wk_addr;
+    wire [4:0]   wk_id, wk_rid;
+    wire [511:0] wk_rd;
+    wire         wc_inv = de && da == 32'h00030000 && dwe != 4'b0;
+    generate if (`WCACHE > 0) begin : wcb
+        walker_cache #(.LINES(`WCACHE), .IW(`WCIW)) wc (
+            .clk(clk), .rst(rst), .inv(wc_inv),
+            .w_req(wk_req), .w_addr(wk_addr), .w_id(wk_id),
+            .w_rvalid(wk_rv), .w_rid(wk_rid), .w_rdata(wk_rd),
+            .d_req(wreq), .d_addr(waddr), .d_id(wid),
+            .d_rvalid(mrv), .d_rid(mrid), .d_rdata(mrd)
+        );
+        wire [31:0] hits, misses;
+        assign hits = wc.hits;
+        assign misses = wc.misses;
+    end else begin : wcb
+        wire [31:0] hits = 32'd0, misses = 32'd0;
+        assign wreq = wk_req;
+        assign waddr = wk_addr;
+        assign wid = wk_id;
+        assign wk_rv = mrv;
+        assign wk_rid = mrid;
+        assign wk_rd = mrd;
+    end endgenerate
     reg  rd_w = 1'b0;
     always @(posedge clk) if (se && swe == 4'b0) rd_w <= w_sel;
     assign s_rd = rd_w ? wrdata : sr;
@@ -202,6 +236,9 @@ module tb_rv32_dram;
 `endif
             show(0, 0);
             show(1, marked ? 1 : 0);
+            if (`WCACHE > 0)
+                $display("wcache lines %0d hits %0d misses %0d", `WCACHE,
+                         wcb.hits, wcb.misses);
             $finish;
         end
 `ifdef VCD
@@ -252,7 +289,7 @@ module tb_rv32_dram;
 `endif
             c[9] = c[9] + hold;
             c[10] = c[10] + (creq & ~cwe);
-            c[11] = c[11] + wreq;
+            c[11] = c[11] + wk_req;    // lines the walker asks for, hit or not
         end
         if (c[0] > `MAXCYC) begin
             $display("TIMEOUT cycles %0d instret %0d pc %08x", c[0], c[1], ia);

@@ -403,14 +403,16 @@ about 6,000 batch GETs.
   sequence), because the walker uses physical addresses. The CPU must not change the
   table while the walker is working.
 - **Energy has not yet been measured.** A speedup does not automatically mean a saving:
-  the walker reads DRAM more often than the CPU, because it has no cache.
+  the walker reads DRAM more often than the CPU, because it has no cache (a cache for
+  it has been tried in simulation only, `docs/structured-memory.md`, step 8).
 - **Both cores tested are small and have no L2.** A much larger out-of-order core can
   work on several GETs at once, so the walker's advantage could shrink.
 - **Three kinds of workload**, all of our own making: hash tables (all keys present),
   chains, and embedding rows.
 - **50 MHz.** What matters is the ratio, not the milliseconds. At a high clock, DRAM is
   further away in cycles and the ratio changes: in simulation the walker's lead falls
-  from 2.9× at 1 GHz to 1.1–1.2× at 4 GHz (`docs/structured-memory.md`, step 7).
+  from 2.9× at 1 GHz to 1.1–1.2× at 4 GHz (`docs/structured-memory.md`, step 7), and
+  to 2.0–2.3× with a 16 KiB cache of its own (step 8).
 
 ## Learned along the way
 

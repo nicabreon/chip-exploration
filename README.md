@@ -36,7 +36,9 @@ Its energy on the board has not been measured, and it does nothing yet about the
 of deciding inside the CPU core itself. The board runs at 50 MHz; in simulation with
 DRAM fixed in nanoseconds, its lead shrinks as the clock rises, from 2.9× at 1 GHz
 to 1.1–1.2× at 4 GHz, because it reads DRAM about twice as often as the software
-(`docs/structured-memory.md`, step 7).
+(`docs/structured-memory.md`, step 7). A 16 KiB cache in the walker brings its reads
+down to the software's level and the lead at 4 GHz back to 2.0–2.3× (step 8); its
+energy and area are not measured yet.
 
 ## Where to read on
 
@@ -78,7 +80,7 @@ the dataflow graphs) are listed in the report.
 | 4 | Cell mesh on an FPGA (Nexys Video, Artix-7) | 4×4 at 50 MHz and 7×7 at 40 MHz run AI layers on the board without error, cycle-exact with the simulator |
 | 5 | Mini space-sharing kernel | region tags, MAC budgets and scrub for ≈1% energy per MAC; 8×8 scenario passes on the board, 12,975 runs without error |
 | 6 | Cells against references written here | AI: vector cell ties a systolic array at batch 16, loses at batch 64 (1.25× energy, 2.9× density). Decision-heavy code: dataflow cells use 2.8–3.7× the energy and ±15× the logic area of an in-order RV32I core. No out-of-order core measured |
-| 7 | Memory that knows its data: a walker beside the DRAM controller follows hash chains for the core | in simulation 2.9× faster than the best software (AMAC) on an RV32I core; on the board, beside a 64-bit Rocket core under Linux, 5.0× faster than the best software for a batch of 2,048 lookups, including handing a freshly built table over from the CPU's cache (7.1× without). Beside an out-of-order core (NaxRiscv) the gain is the same, 5.4–5.7×. Over table sizes from 4 KiB to 8.5 MiB and chains of 1.4 to 29 nodes it is 3–11× once the core reads the answers in a better way (7.2–8.1× for the 544 KiB table); the walker loses when the table changes more often than about every 64–128 lookups. Other work, handover included: walking long lists 2.7–10×, summing rows of an embedding table 2.4–5.4×. Energy not measured yet |
+| 7 | Memory that knows its data: a walker beside the DRAM controller follows hash chains for the core | in simulation 2.9× faster than the best software (AMAC) on an RV32I core at 1 GHz, 1.1× at 4 GHz, 2.0× there with a 16 KiB cache of its own; on the board, beside a 64-bit Rocket core under Linux, 5.0× faster than the best software for a batch of 2,048 lookups, including handing a freshly built table over from the CPU's cache (7.1× without). Beside an out-of-order core (NaxRiscv) the gain is the same, 5.4–5.7×. Over table sizes from 4 KiB to 8.5 MiB and chains of 1.4 to 29 nodes it is 3–11× once the core reads the answers in a better way (7.2–8.1× for the 544 KiB table); the walker loses when the table changes more often than about every 64–128 lookups. Other work, handover included: walking long lists 2.7–10×, summing rows of an embedding table 2.4–5.4×. Energy not measured yet |
 
 ## Layout
 

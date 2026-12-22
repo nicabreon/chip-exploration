@@ -483,6 +483,93 @@ All 75 runs give the host's checksum.
   checked beyond the FPGA.
 - Time only, no energy.
 
+## Step 8: a small cache for the walker (simulation, done, time only)
+
+### The question
+Step 7 found that at a high clock the walker is limited by its own DRAM reads: 4.26
+lines per GET against the software's 2.2–2.4, because the core's cache keeps the popular
+buckets and nodes and the walker has nothing. Does a small cache of its own close that
+gap, and how much of the lead does it bring back?
+
+### What was built (`rtl/ref/walker_cache.v`)
+- A read-only, direct-mapped cache of 64-byte lines between the walker and the DRAM
+  controller's queue. `rtl/ref/walker.v` is unchanged, so the board's walker is
+  unchanged too.
+- A request that hits is answered from the cache at the earliest 2 cycles later, in a
+  cycle when no line comes from DRAM for the walker. A request that misses goes to DRAM
+  one cycle late (the tag check), and its line is written into the cache on the way
+  back.
+- **Handover:** the whole cache is dropped when the core hands a table over (its cache
+  clean, the store that already precedes every walk in `bench/hashget.c`). A line asked
+  for before that is passed on but not kept. Writes by the core in between are not seen,
+  as on the board: the table may change only between handovers.
+- Off unless `WCACHE` is set in `tb/tb_rv32_dram.v`; with it off the system is wired as
+  before.
+
+### How it was checked
+- `tools/test-walker-cache.sh`: hashget three times with every value changed in between
+  (`-DROUNDS=3`), so a cache that kept old lines gives a wrong sum. It must match the host
+  without a cache and with 32 and 256 lines. Two planted faults must be noticed: lines
+  kept across a handover (wrong checksum) and a hit without a tag match (the walk goes
+  astray and runs into the cycle limit). Both are.
+- `tools/test-dram.sh`: every default run gives the cycles of `results/dram-s0.txt`.
+- `tools/sweep-ghz.sh` as in step 7, with the walker also run with 32, 128 and 256
+  lines (2, 8 and 16 KiB). All 105 runs give the host's checksum; the software runs are
+  those of step 7.
+
+### Results (ns per GET; raw data in `results/sim-ghz.txt`)
+
+8 MSHRs and 8 walker contexts:
+
+| Clock | Best software | Walker | + 32 lines | + 128 lines | + 256 lines | Lead with 256 lines |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.5 GHz | 264.6 | 78.4 | 78.4 | 78.4 | 78.4 | **3.38×** |
+| 1 GHz | 159.7 | 55.4 | 44.9 | 39.7 | 39.5 | **4.04×** |
+| 2 GHz | 79.7 | 54.7 | 44.2 | 35.4 | 30.6 | **2.60×** |
+| 3 GHz | 62.3 | 54.4 | 44.0 | 35.2 | 30.6 | **2.03×** |
+| 4 GHz | 59.6 | 54.4 | 43.8 | 35.2 | 30.4 | **1.96×** |
+
+16 MSHRs and 16 walker contexts:
+
+| Clock | Best software | Walker | + 32 lines | + 128 lines | + 256 lines | Lead with 256 lines |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.5 GHz | 264.6 | 78.4 | 78.4 | 78.4 | 78.4 | **3.38×** |
+| 1 GHz | 159.7 | 43.2 | 39.9 | 39.5 | 39.5 | **4.05×** |
+| 2 GHz | 79.7 | 40.8 | 32.6 | 26.3 | 23.2 | **3.43×** |
+| 3 GHz | 62.3 | 40.1 | 31.1 | 25.5 | 21.8 | **2.85×** |
+| 4 GHz | 49.0 | 39.4 | 31.4 | 25.2 | 21.6 | **2.26×** |
+
+DRAM line reads per GET at 1 GHz with 8 contexts (the whole measured region, core
+included; other points within 4%): 4.26 without a cache, 3.36 with 32 lines, 2.63 with
+128 and 2.23 with 256, which is what the software reads (2.2–2.4).
+
+### What we read from it
+- **The cache brings back much of the lead.** At 4 GHz the walker's lead goes from
+  1.10× to 1.96× with 8 contexts, and from 1.24× to 2.26× with 16. At 3 GHz it is 2.0×
+  and 2.9×, against 1.14× and 1.55× without a cache. It still shrinks as the clock
+  rises, only more slowly.
+- **256 lines (16 KiB) cut the DRAM reads to the software's level,** 2.23 per GET, as
+  expected: the core's own cache is also 16 KiB, direct-mapped, 64-byte lines. Even 32
+  lines (2 KiB) take a fifth of the reads away, because the skewed keys make a few
+  buckets and nodes very popular.
+- **The core sets a floor of about 39 cycles per GET** (31 instructions to hand a GET
+  over and take its value, plus waiting). At 0.5 GHz the walker is at that floor
+  without a cache, so the cache changes nothing (the same 80,286 cycles); at 1 GHz it
+  reaches it with 128 lines (8 contexts) or 32 (16 contexts). At the floor the core,
+  not DRAM, limits the walker.
+- **The walker is still DRAM-bound at 2–4 GHz** (its time hardly changes from 2 to
+  4 GHz), but now with about as many reads as the software, while the software still
+  spends most of its time on instructions.
+
+### Limits
+- **A 16 KiB cache is not free.** It is as large as the core's data cache, so the walker
+  system now has twice the SRAM. Its area and energy have not been measured (step 2 of
+  the next steps); the energy saved in DRAM reads has to pay for it.
+- The table is read-only between handovers, as everywhere in this note.
+- Direct-mapped, no replacement policy beyond that; no bank conflicts in the cache.
+- All limits of step 7 still apply: a simple in-order core, one DRAM channel, the clock
+  not checked beyond the FPGA, time only.
+
 ## Next steps
 1. **An out-of-order reference.** A core that can overlap misses by itself is
    the walker's toughest opponent.
@@ -490,9 +577,9 @@ All 75 runs give the host's checksum.
    SRAM from CACTI, DRAM per event, and area in µm²
    (`tools/measure-dram-energy.sh` already exists, not yet run to completion).
    This decides whether the 4.26 DRAM reads per GET are covered by the instructions
-   that disappear.
-3. A small cache for the walker (popular lines). Step 7 makes this the first
-   thing to try: at a high clock the walker's extra DRAM reads are what limit it.
+   that disappear, and whether the walker's own cache (step 8) pays for itself.
+3. A small cache for the walker (popular lines): done in simulation (step 8). Not yet
+   on the board.
 4. S1 for chase: a rearranger on the memory side. For embed: walker +
    adder (done on the board, `docs/walker-board.md`; not yet in this simulation).
 5. Sensitivity tests: latency 50, 100, 150 ns, data size, and key skew. (The clock,

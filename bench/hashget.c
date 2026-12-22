@@ -22,6 +22,8 @@
 // writes key and bucket number and reads the value back, keeping up to WIN
 // GETs outstanding; the walker walks up to 8 chains at once and counts the
 // nodes it compares. The host build does the plain loop: same result.
+// With -DROUNDS=n the GETs run n times, every value changed in between
+// (a test that a walker cache drops old lines when the table is handed over).
 // With -DWALK -DBATCH (the board's walker only, rtl/board/walk_batch.v) the
 // core gives one command for all Q GETs; the walker reads the two query
 // arrays and writes the values itself, and the core adds them up as they
@@ -83,8 +85,19 @@ int main(void) {
         qkey[q] = keyof(r);
         qb[q] = hb(qkey[q]) & (B - 1);
     }
+#ifdef ROUNDS
+    // the same GETs ROUNDS times, every value changed through the cache in
+    // between: a walker that kept old lines across a handover gives a wrong
+    // result (rtl/ref/walker_cache.v)
+    uint32_t acc = 0, probes = 0;
+    for (uint32_t round = 0; round < ROUNDS; round++) {
+    if (round)
+        for (uint32_t k = 0; k < K; k++) VAL(k) ^= ha(k + round);
+    mark();
+#else
     mark();
     uint32_t acc = 0, probes = 0;
+#endif
 #if defined(WALK) && !defined(HOST)
     CACHE_CLEAN();                     // the table was built through the cache
     W_BUCKETS = W_ADDR(&BUCKET(0));
@@ -180,6 +193,9 @@ int main(void) {
             }
             p = NEXT(n);
         }
+    }
+#endif
+#ifdef ROUNDS
     }
 #endif
     done(acc ^ probes);
