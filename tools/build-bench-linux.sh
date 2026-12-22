@@ -32,6 +32,12 @@ for p in $PROGS; do
         gcc -O2 -DHOST -o "$OUT/$p.host" bench/sweep.c
         "$OUT/$p.host" >"$OUT/$p.expect"
         echo "$p: $(grep -c ^SW "$OUT/$p.expect") points"; continue ;;
+    sweepbig)                          # tables up to 272 MiB; also sweepbig.pc, timed on this PC
+        $CC $CFLAGS -DBIG -o "$OUT/$p" bench/sweep.c
+        gcc -O2 -DHOST -DBIG -o "$OUT/$p.host" bench/sweep.c
+        gcc -O3 -march=native -DHOST -DPC -DBIG -o "$OUT/$p.pc" bench/sweep.c
+        "$OUT/$p.host" >"$OUT/$p.expect"
+        echo "$p: $(grep -c ^SW "$OUT/$p.expect") points"; continue ;;
     *-pf) src=${base%-pf}; extra="-DPREFETCH" ;;
     *-amac) src=${base%-amac}; extra="-DPREFETCH -DAMAC" ;;
     *-batch) src=${base%-batch}; extra="-DWALK -DBATCH -DHUGEPAGES" ;;

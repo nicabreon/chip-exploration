@@ -377,6 +377,44 @@ now breaks even (0.99×), previously 0.54×. The tables in "Results" and "When t
 wins, and when it does not" still use the old way, so their numbers for hashget are
 lower than the ones here.
 
+## Tables far larger than any cache
+
+The tables above are at most 8.5 MiB. `bench/sweep.c` built with `-DBIG` uses 32 to
+272 MiB and 2^20 operations in one batch, with nine software methods for GETs and eight
+for rows (2 repeats per point, which agree within 1.5% for the methods in this table).
+Time per operation, best software → walker, 2026-12-22:
+
+| Work | Table | Rocket | | NaxRiscv | |
+| --- | --- | --- | --- | --- | --- |
+| GET, skewed keys | 34 MiB | 5.87 → 0.37 us | 15.7× / 12.3× | 4.34 → 0.32 us | 13.4× / 9.7× |
+| | 272 MiB | 6.66 → 0.38 us | 17.8× / 3.7× | 4.90 → 0.32 us | 15.1× / 2.4× |
+| GET, uniform keys | 34 MiB | 4.40 → 0.36 us | 12.2× / 9.5× | 3.33 → 0.27 us | 12.5× / 8.5× |
+| | 272 MiB | 5.42 → 0.36 us | 15.0× / 3.0× | 3.69 → 0.27 us | 13.9× / 1.8× |
+| Embedding row, uniform | 32 MiB | 2.03 → 0.35 us | 5.8× / 4.6× | 1.88 → 0.24 us | 7.8× / 5.3× |
+| | 256 MiB | 2.15 → 0.35 us | 6.1× / 1.3× | 2.00 → 0.24 us | 8.4× / 1.1× |
+| Embedding row, skewed | 32 MiB | 2.00 → 0.35 us | 5.7× / 4.5× | 1.62 → 0.24 us | 6.7× / 4.6× |
+| | 256 MiB | 2.15 → 0.35 us | 6.1× / 1.3× | 1.97 → 0.24 us | 8.2× / 1.0× |
+
+The first speedup is the operations alone, the second includes handing the table over
+once per 2^20 operations.
+
+- **The walker is no slower on a table eight times larger**; the software is, by 6–23%.
+- **The handover is the price of a large table.** Beyond the 16 MiB that `walk_clean.v`
+  watches, every line is read once: 1.4 s for 256 MiB on Rocket, 1.7 s on NaxRiscv.
+  At that size the walker is ahead only after about 0.24–1.0 million operations per
+  table change. It suits large tables that rarely change.
+- **Rows use only part of the DRAM's bandwidth:** 64 bytes in 0.35 us is 0.18 GB/s,
+  23% of the peak of 0.8 GB/s; beside NaxRiscv 0.27 GB/s, 33%.
+- **A PC is far faster in absolute terms.** The same software on one core of a Core
+  Ultra 7 255H (DDR5-5600, WSL2), best method, ns per operation: rows uniform 4.2 at
+  32 MiB and 8.0 at 256 MiB, skewed 2.5 and 3.9; GETs skewed 12.4 at 34 MiB and 17.1 at
+  272 MiB, uniform 11.6 and 21.0. Its best software keeps 32–128 operations going at
+  once and is 2.8–4.9 times faster than the plain loop. This shows the scale; it does not
+  measure the walker, because the core and the memory differ too.
+- **The check:** all 16 checksums on the board and all on the PC equal the host's.
+
+Raw data: `results/board-big.txt`, `results/pc-big.txt`.
+
 ## The wrong GETs
 
 The first batch bitstream answered "not there" for 64 of 88.8 million GETs, although
@@ -457,6 +495,7 @@ What is needed outside this repository:
 | Send a small program to the running Linux | `python board-send.py COM3 1000000 console.log -f FILE -c 'COMMAND'` | a few seconds |
 | Sweep of size, chains, batches (on the board) | `echo 16 > /proc/sys/vm/nr_hugepages; /root/bench/sweep 12` | 1 minute |
 | Embedding and chains (on the board) | `/root/bench/sweep 12 ef`, `/root/bench/sweep 12 lm` | 2 minutes |
+| Large tables (on the board) | build with `PROGS=sweepbig tools/build-bench-linux.sh` and send it; `echo 190 > /proc/sys/vm/nr_hugepages` right after boot; `sweepbig 2` | 16 minutes on Rocket, 12 on NaxRiscv |
 | Long tests on the board | `/root/bench/walkstress 15`, `/root/bench/cleandiag 700 hp` | 1–2 minutes |
 
 These steps were tried from start to finish on 21 December 2026, except generating

@@ -39,6 +39,14 @@
 // walk_clean watches 16 MiB from the first one (2 MiB before 2026-12-21: there
 // "hand" read every line of the rest).
 // With -DHOST: no walker, one repetition: the checksums to compare with.
+// With -DBIG: tables of up to 272 MiB, far more than any cache (groups S K:
+// GETs, skewed and uniform keys; E F: embedding rows, uniform and skewed), and
+// 2^20 GETs a batch, so that one pass over the queries touches more than a PC's
+// caches hold and the next method does not find its data there. More software
+// methods: pf16, amac16, mix16, mix32; for rows pf16, pf32, pf64. "hand" reads
+// every line beyond the 16 MiB watched.
+// With -DHOST -DPC as well: the same software timed on a PC, with its
+// prefetch instruction, in transparent huge pages; also mix64 and pf128.
 #define _GNU_SOURCE                    // mremap
 #include <stdint.h>
 #include <stdio.h>
@@ -46,9 +54,20 @@
 #include <string.h>
 #include <time.h>
 #define HP (2u << 20)
+#ifdef BIG
+#define PAGES 143u                     // 286 MiB at most
+#define TRY 200
+#define QMAX (1u << 20)
+#else
 #define PAGES 5u                       // 10 MiB at most
+#define TRY 16
 #define QMAX 2048u
-#define GMAX 16u
+#endif
+#ifdef PC
+#define GMAX 64u
+#else
+#define GMAX 32u
+#endif
 static uint32_t rng;
 static uint32_t xs(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 static inline uint32_t rotl(uint32_t x, int k) { return (x << k) | (x >> ((32 - k) & 31)); }
@@ -65,8 +84,19 @@ static uint32_t sh;                    // log2(words of a node)
 #define NEXT(n) node[((n) << sh) + 2]
 
 #ifdef HOST
+#ifdef PC
+#include <sys/mman.h>
+#define PF(p) __builtin_prefetch(p)
+#else
 #define PF(p) ((void)(p))
-static void map(void) { npages = PAGES; mem = aligned_alloc(HP, (size_t)PAGES * HP); }
+#endif
+static void map(void) {
+    npages = PAGES;
+    mem = aligned_alloc(HP, (size_t)PAGES * HP);
+#ifdef PC
+    if (madvise(mem, (size_t)PAGES * HP, MADV_HUGEPAGE)) perror("huge pages");
+#endif
+}
 #else
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -78,7 +108,6 @@ static uint32_t pa;
 // the longest run of huge pages that follow each other in DRAM, PAGES at
 // most, moved to follow each other in our addresses too
 static void map(void) {
-    enum { TRY = 16 };
     char *v[TRY];
     uint64_t a[TRY];
     int n = 0, pm = open("/proc/self/pagemap", O_RDONLY), f = open("/dev/mem", O_RDWR | O_SYNC);
@@ -201,6 +230,9 @@ static __attribute__((noinline)) uint32_t sum1(void) { return sums(1); }
 static __attribute__((noinline)) uint32_t sum2(void) { return sums(2); }
 static __attribute__((noinline)) uint32_t sum4(void) { return sums(4); }
 static __attribute__((noinline)) uint32_t sum8(void) { return sums(8); }
+static __attribute__((noinline)) uint32_t sum16(void) { return sums(16); }
+static __attribute__((noinline)) uint32_t sum32(void) { return sums(32); }
+static __attribute__((noinline)) uint32_t sum64(void) { return sums(64); }
 static inline __attribute__((always_inline)) uint32_t loop(uint32_t dist, uint32_t s) {
     uint32_t acc = 0, pr = 0;
     const uint32_t *const bk = bucket, *const nd = node, *const qk = qkey, *const qu = qb, n = Q;
@@ -227,6 +259,7 @@ static __attribute__((noinline)) uint32_t plain(void) { return loop(0, 3); }
 static __attribute__((noinline)) uint32_t pf2(void) { return loop(2, 3); }
 static __attribute__((noinline)) uint32_t pf4(void) { return loop(4, 3); }
 static __attribute__((noinline)) uint32_t pf8(void) { return loop(8, 3); }
+static __attribute__((noinline)) uint32_t pf16(void) { return loop(16, 3); }
 static __attribute__((noinline)) uint32_t list(void) { return loop(0, 4); }
 static inline __attribute__((always_inline)) uint32_t slots(uint32_t G, uint32_t nsh) {
     const uint32_t *const bk = bucket, *const nd = node, *const qk = qkey, *const qu = qb, n = Q;
@@ -253,6 +286,7 @@ static inline __attribute__((always_inline)) uint32_t slots(uint32_t G, uint32_t
     return acc ^ pr;
 }
 static __attribute__((noinline)) uint32_t amac(void) { return slots(8, 3); }
+static __attribute__((noinline)) uint32_t amac16(void) { return slots(16, 3); }
 static __attribute__((noinline)) uint32_t list8(void) { return slots(8, 4); }
 static inline __attribute__((always_inline)) uint32_t mix(uint32_t G, uint32_t nsh) {
     const uint32_t *const bk = bucket, *const nd = node, *const qk = qkey, *const qu = qb, n = Q;
@@ -290,6 +324,12 @@ static inline __attribute__((always_inline)) uint32_t mix(uint32_t G, uint32_t n
     return acc ^ pr;
 }
 static __attribute__((noinline)) uint32_t mix8(void) { return mix(8, 3); }
+static __attribute__((noinline)) uint32_t mix16(void) { return mix(16, 3); }
+static __attribute__((noinline)) uint32_t mix32(void) { return mix(32, 3); }
+#ifdef PC
+static __attribute__((noinline)) uint32_t mix64(void) { return mix(64, 3); }
+static __attribute__((noinline)) uint32_t sum128(void) { return sums(128); }
+#endif
 static __attribute__((noinline)) uint32_t lmix4(void) { return mix(4, 4); }
 static __attribute__((noinline)) uint32_t lmix8(void) { return mix(8, 4); }
 static __attribute__((noinline)) uint32_t lmix16(void) { return mix(16, 4); }
@@ -329,21 +369,36 @@ static __attribute__((noinline)) uint32_t walkpf(void) { return batch(1); }
 struct method { const char *name; uint32_t (*f)(void); };
 #ifndef HOST
 #define WALKER {"hand", hand}, {"walk", walk}, {"walkpf", walkpf},
+#define WM 3u                          // the walker's methods, which come first
 #else
 #define WALKER
+#define WM 0u
 #endif
-static const struct method GETS[] = {WALKER {"plain", plain}, {"pf2", pf2}, {"pf4", pf4}, {"pf8", pf8}, {"amac", amac}, {"mix8", mix8}},
-    ROWS[] = {WALKER {"plain", sum0}, {"pf1", sum1}, {"pf2", sum2}, {"pf4", sum4}, {"pf8", sum8}},
+#ifdef PC
+#define PCGETS , {"mix64", mix64}
+#define PCROWS , {"pf128", sum128}
+#else
+#define PCGETS
+#define PCROWS
+#endif
+#ifdef BIG
+#define MOREGETS , {"pf16", pf16}, {"amac16", amac16}, {"mix16", mix16}, {"mix32", mix32} PCGETS
+#define MOREROWS , {"pf16", sum16}, {"pf32", sum32}, {"pf64", sum64} PCROWS
+#else
+#define MOREGETS
+#define MOREROWS
+#endif
+static const struct method GETS[] = {WALKER {"plain", plain}, {"pf2", pf2}, {"pf4", pf4}, {"pf8", pf8}, {"amac", amac}, {"mix8", mix8} MOREGETS},
+    ROWS[] = {WALKER {"plain", sum0}, {"pf1", sum1}, {"pf2", sum2}, {"pf4", sum4}, {"pf8", sum8} MOREROWS},
     LISTS[] = {WALKER {"plain", list}, {"amac", list8}, {"mix4", lmix4}, {"mix8", lmix8}, {"mix16", lmix16}};
-#define WM (sizeof GETS / sizeof GETS[0] - 6)      // the walker's methods, which come first
 #define NMAX (sizeof GETS / sizeof GETS[0])
 #define RMAX 64
 static long long ns[NMAX][RMAX];
 
 static void point(char group, int skew, uint32_t k, uint32_t b, uint32_t q, uint32_t reps) {
-    int emb = strchr("ef", group) != 0, lst = strchr("lm", group) != 0;
+    int emb = strchr("efEF", group) != 0, lst = strchr("lm", group) != 0;
     const struct method *M = emb ? ROWS : lst ? LISTS : GETS;
-    uint32_t NS = emb || lst ? 5 : 6, NM = WM + NS;
+    uint32_t NM = (emb ? sizeof ROWS : lst ? sizeof LISTS : sizeof GETS) / sizeof GETS[0], NS = NM - WM;
     K = k; B = b; Q = q;
     sh = emb || lst ? 4 : 3;
     uint32_t nodes_at = (B * 4 + 63) & ~63u, bytes = nodes_at + (K << (sh + 2));
@@ -378,7 +433,7 @@ static void point(char group, int skew, uint32_t k, uint32_t b, uint32_t q, uint
         }
     }
     printf("SW %c %s %u %u %u %u %u %08x\n", group, skew ? "skewed" : "uniform", K, B, Q, bytes, p0, c0);
-#ifndef HOST
+#if !defined HOST || defined PC
     for (uint32_t m = 0; m < NM; m++) {
         printf("SN %s", M[m].name);
         for (uint32_t r = 0; r < reps; r++) printf(" %lld", ns[m][r]);
@@ -389,18 +444,26 @@ static void point(char group, int skew, uint32_t k, uint32_t b, uint32_t q, uint
 }
 
 int main(int argc, char **argv) {
-#ifdef HOST
+#if defined HOST && !defined PC
     uint32_t reps = 1;
 #else
     uint32_t reps = argc > 1 ? (uint32_t)atoi(argv[1]) : 12;
     if (reps < 1 || reps > RMAX) return 2;
 #endif
-#ifdef HOST
+#ifdef BIG
+    const char *groups = argc > 2 ? argv[2] : "SKEF";
+#elif defined HOST
     const char *groups = argc > 2 ? argv[2] : "skcbeflm";
 #else
     const char *groups = argc > 2 ? argv[2] : "skcb";
 #endif
     map();
+#ifdef BIG
+    for (const char *g = groups; *g; g++) {
+        if (strchr("SK", *g)) for (uint32_t k = 1u << 20; k <= 1u << 23; k <<= 3) point(*g, *g == 'S', k, k / 2, QMAX, reps);
+        if (strchr("EF", *g)) for (uint32_t k = 1u << 19; k <= 1u << 22; k <<= 3) point(*g, *g == 'F', k, 0, QMAX, reps);
+    }
+#endif
     static const uint32_t size[] = {128, 512, 2048, 8192, 16384, 32768, 65536, 131072, 262144};
     for (int skew = 1; skew >= 0; skew--) if (strchr(groups, skew ? 's' : 'k'))
         for (uint32_t i = 0; i < sizeof size / sizeof size[0]; i++)
