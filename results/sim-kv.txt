@@ -1,0 +1,38 @@
+## GHZ=4 SIZES=16 WGHZ="= 2 1 0.5 0.25" tools/sweep-kv.sh
+# tools/sweep-kv.sh: bench/kvmix.c, 2,048 operations; DRAM fixed in ns, core, cache and
+# walker at F GHz; ns per operation, and the speedup over the best software
+# mixes (DELETE/PUT of 128): m0 0/0, m1 3/10, m2 13/51; size = MSHRs = walker contexts
+# walk = S1 (writes by the core, handover), kv = S2 registers, kvb = S2 batch; cL: own cache of L lines
+# @G: the walker and its cache on a clock of G GHz of their own (tb/wk_bridge.v)
+# mix F_GHz size | sw: plain pf4 amac.. best ns | walk:ns,x,reads walkc256:ns,x,reads kv:ns,x,reads kv@2:ns,x,reads kv@1:ns,x,reads kv@0.5:ns,x,reads kv@0.25:ns,x,reads kvc256:ns,x,reads kvc256@2:ns,x,reads kvc256@1:ns,x,reads kvc256@0.5:ns,x,reads kvc256@0.25:ns,x,reads kvb:ns,x,reads kvb@2:ns,x,reads kvb@1:ns,x,reads kvb@0.5:ns,x,reads kvb@0.25:ns,x,reads kvbc256:ns,x,reads kvbc256@2:ns,x,reads kvbc256@1:ns,x,reads kvbc256@0.5:ns,x,reads kvbc256@0.25:ns,x,reads
+m0 4 16 | plain=214.1 pf4=141.2 amac8=63.8 amac16=67.2 best=amac8 63.8 | walk=38.1,1.67,4.24 walkc256=20.2,3.17,2.23 kv=37.5,1.70,4.24 kv@2=37.6,1.70,4.24 kv@1=37.9,1.69,4.24 kv@0.5=39.3,1.62,4.24 kv@0.25=45.8,1.39,4.24 kvc256=19.5,3.27,2.22 kvc256@2=20.6,3.10,2.22 kvc256@1=21.5,2.97,2.16 kvc256@0.5=26.7,2.39,2.20 kvc256@0.25=44.1,1.45,2.24 kvb=39.5,1.61,4.56 kvb@2=40.5,1.57,4.56 kvb@1=40.7,1.57,4.56 kvb@0.5=40.0,1.59,4.56 kvb@0.25=42.0,1.52,4.56 kvbc256=23.6,2.70,2.53 kvbc256@2=23.4,2.73,2.52 kvbc256@1=23.8,2.68,2.54 kvbc256@0.5=24.1,2.65,2.52 kvbc256@0.25=26.4,2.41,2.60
+m1 4 16 | plain=206.9 pf4=130.2 amac8=79.5 amac16=165.4 best=amac8 79.5 | walk=88.2,0.90,3.41 walkc256=86.8,0.92,3.26 kv=36.9,2.15,3.52 kv@2=37.8,2.11,3.52 kv@1=38.3,2.08,3.52 kv@0.5=40.1,1.98,3.52 kv@0.25=47.3,1.68,3.52 kvc256=20.2,3.95,2.16 kvc256@2=20.9,3.81,2.14 kvc256@1=21.9,3.63,2.12 kvc256@0.5=26.8,2.97,2.14 kvc256@0.25=44.4,1.79,2.13 kvb=40.4,1.97,3.83 kvb@2=40.4,1.97,3.83 kvb@1=41.2,1.93,3.83 kvb@0.5=41.3,1.93,3.83 kvb@0.25=43.6,1.82,3.83 kvbc256=24.5,3.25,2.48 kvbc256@2=24.1,3.30,2.45 kvbc256@1=23.9,3.33,2.42 kvbc256@0.5=24.7,3.22,2.44 kvbc256@0.25=26.2,3.04,2.46
+m2 4 16 | plain=202.9 pf4=124.1 amac8=121.2 amac16=330.0 best=amac8 121.2 | walk=226.2,0.54,2.64 walkc256=226.4,0.54,2.64 kv=49.7,2.44,3.24 kv@2=50.9,2.38,3.24 kv@1=52.0,2.33,3.24 kv@0.5=54.3,2.23,3.24 kv@0.25=59.9,2.02,3.24 kvc256=22.9,5.30,2.02 kvc256@2=23.3,5.21,2.01 kvc256@1=24.1,5.04,1.99 kvc256@0.5=28.2,4.30,2.02 kvc256@0.25=46.0,2.63,2.03 kvb=52.7,2.30,3.55 kvb@2=53.9,2.25,3.55 kvb@1=55.0,2.20,3.55 kvb@0.5=57.1,2.12,3.55 kvb@0.25=60.6,2.00,3.55 kvbc256=26.9,4.51,2.32 kvbc256@2=27.3,4.44,2.32 kvbc256@1=28.4,4.27,2.34 kvbc256@0.5=28.1,4.31,2.32 kvbc256@0.25=29.9,4.05,2.33
+# wrong or missing: 0
+
+## GHZ=4 SIZES=8 WGHZ="= 0.5" tools/sweep-kv.sh
+# tools/sweep-kv.sh: bench/kvmix.c, 2,048 operations; DRAM fixed in ns, core, cache and
+# walker at F GHz; ns per operation, and the speedup over the best software
+# mixes (DELETE/PUT of 128): m0 0/0, m1 3/10, m2 13/51; size = MSHRs = walker contexts
+# walk = S1 (writes by the core, handover), kv = S2 registers, kvb = S2 batch; cL: own cache of L lines
+# @G: the walker and its cache on a clock of G GHz of their own (tb/wk_bridge.v)
+# mix F_GHz size | sw: plain pf4 amac.. best ns | walk:ns,x,reads walkc256:ns,x,reads kv:ns,x,reads kv@0.5:ns,x,reads kvc256:ns,x,reads kvc256@0.5:ns,x,reads kvb:ns,x,reads kvb@0.5:ns,x,reads kvbc256:ns,x,reads kvbc256@0.5:ns,x,reads
+m0 4 8 | plain=214.1 pf4=141.3 amac8=63.8 best=amac8 63.8 | walk=54.0,1.18,4.24 walkc256=29.3,2.18,2.18 kv=53.2,1.20,4.24 kv@0.5=56.4,1.13,4.24 kvc256=29.4,2.17,2.23 kvc256@0.5=32.3,1.97,2.16 kvb=56.1,1.14,4.56 kvb@0.5=59.4,1.07,4.56 kvbc256=31.7,2.01,2.55 kvbc256@0.5=34.0,1.88,2.46
+m1 4 8 | plain=206.9 pf4=130.3 amac8=79.5 best=amac8 79.5 | walk=97.5,0.82,3.41 walkc256=94.0,0.85,3.11 kv=49.2,1.62,3.52 kv@0.5=52.1,1.53,3.52 kvc256=28.5,2.79,2.12 kvc256@0.5=31.6,2.51,2.09 kvb=52.5,1.52,3.83 kvb@0.5=55.2,1.44,3.83 kvbc256=31.1,2.55,2.44 kvbc256@0.5=33.4,2.38,2.41
+m2 4 8 | plain=202.9 pf4=124.1 amac8=121.2 best=amac8 121.2 | walk=226.3,0.54,2.64 walkc256=226.6,0.53,2.64 kv=57.6,2.10,3.24 kv@0.5=61.6,1.97,3.24 kvc256=30.1,4.03,2.03 kvc256@0.5=32.7,3.71,2.01 kvb=60.5,2.00,3.55 kvb@0.5=64.4,1.88,3.55 kvbc256=33.6,3.61,2.35 kvbc256@0.5=36.2,3.35,2.31
+# wrong or missing: 0
+
+## GHZ=1 WGHZ="= 0.5" tools/sweep-kv.sh
+# tools/sweep-kv.sh: bench/kvmix.c, 2,048 operations; DRAM fixed in ns, core, cache and
+# walker at F GHz; ns per operation, and the speedup over the best software
+# mixes (DELETE/PUT of 128): m0 0/0, m1 3/10, m2 13/51; size = MSHRs = walker contexts
+# walk = S1 (writes by the core, handover), kv = S2 registers, kvb = S2 batch; cL: own cache of L lines
+# @G: the walker and its cache on a clock of G GHz of their own (tb/wk_bridge.v)
+# mix F_GHz size | sw: plain pf4 amac.. best ns | walk:ns,x,reads walkc256:ns,x,reads kv:ns,x,reads kv@0.5:ns,x,reads kvc256:ns,x,reads kvc256@0.5:ns,x,reads kvb:ns,x,reads kvb@0.5:ns,x,reads kvbc256:ns,x,reads kvbc256@0.5:ns,x,reads
+m0 1 8 | plain=270.6 pf4=209.8 amac8=222.7 best=pf4 209.8 | walk=54.7,3.83,4.24 walkc256=39.6,5.30,2.17 kv=53.9,3.89,4.24 kv@0.5=64.0,3.28,4.24 kvc256=45.0,4.66,2.20 kvc256@0.5=64.0,3.28,2.19 kvb=56.6,3.71,4.56 kvb@0.5=60.1,3.49,4.56 kvbc256=32.2,6.51,2.53 kvbc256@0.5=35.4,5.92,2.52
+m0 1 16 | plain=270.6 pf4=209.8 amac8=222.7 amac16=234.0 best=pf4 209.8 | walk=42.1,4.98,4.24 walkc256=39.5,5.31,2.18 kv=45.8,4.58,4.24 kv@0.5=63.9,3.28,4.24 kvc256=45.0,4.66,2.19 kvc256@0.5=63.9,3.28,2.19 kvb=40.2,5.22,4.56 kvb@0.5=40.8,5.14,4.56 kvbc256=25.7,8.17,2.56 kvbc256@0.5=26.2,8.01,2.56
+m1 1 8 | plain=256.1 pf4=186.5 amac8=295.3 best=pf4 186.5 | walk=143.5,1.30,3.41 walkc256=140.5,1.33,3.08 kv=49.9,3.74,3.52 kv@0.5=64.4,2.90,3.52 kvc256=45.3,4.12,2.10 kvc256@0.5=64.1,2.91,2.10 kvb=53.0,3.52,3.83 kvb@0.5=56.0,3.33,3.83 kvbc256=31.8,5.87,2.42 kvbc256@0.5=34.4,5.43,2.42
+m1 1 16 | plain=256.1 pf4=186.5 amac8=295.3 amac16=615.6 best=pf4 186.5 | walk=139.9,1.33,3.41 walkc256=138.7,1.34,3.11 kv=46.5,4.01,3.52 kv@0.5=64.3,2.90,3.52 kvc256=45.2,4.12,2.10 kvc256@0.5=64.1,2.91,2.10 kvb=40.8,4.58,3.83 kvb@0.5=42.5,4.39,3.83 kvbc256=25.9,7.20,2.43 kvbc256@0.5=26.2,7.13,2.44
+m2 1 8 | plain=250.5 pf4=180.3 amac8=470.8 best=pf4 180.3 | walk=356.9,0.51,2.64 walkc256=357.7,0.50,2.64 kv=58.6,3.08,3.24 kv@0.5=68.2,2.64,3.24 kvc256=46.3,3.89,2.02 kvc256@0.5=64.8,2.78,2.03 kvb=61.0,2.96,3.55 kvb@0.5=65.4,2.75,3.55 kvbc256=34.3,5.26,2.32 kvbc256@0.5=36.5,4.94,2.35
+m2 1 16 | plain=250.5 pf4=180.3 amac8=470.8 amac16=1293.3 best=pf4 180.3 | walk=356.9,0.51,2.64 walkc256=357.7,0.50,2.64 kv=54.5,3.31,3.24 kv@0.5=67.5,2.67,3.24 kvc256=46.2,3.90,2.01 kvc256@0.5=64.8,2.78,2.03 kvb=53.7,3.36,3.55 kvb@0.5=58.0,3.11,3.55 kvbc256=28.4,6.34,2.32 kvbc256@0.5=28.7,6.27,2.34
+# wrong or missing: 0

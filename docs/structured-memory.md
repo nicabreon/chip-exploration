@@ -31,6 +31,8 @@ This hypothesis **fails** if:
 | S0+ | S0 + non-blocking cache + software prefetch | strong reference; without it the results are not honest |
 | S1 | RV32I core + walker + scratchpad + DRAM | the "memory that understands structure" concept |
 
+A fourth, S2, came later (step 9): its walker owns the table and writes it too.
+
 ## Workloads
 
 The data is much larger than the cache. The inputs (indices, keys) are made before
@@ -570,6 +572,149 @@ included; other points within 4%): 4.26 without a cache, 3.36 with 32 lines, 2.6
 - All limits of step 7 still apply: a simple in-order core, one DRAM channel, the clock
   not checked beyond the FPGA, time only.
 
+## Step 9: S2, a memory that owns its table (simulation, done, time only)
+
+### The question
+The walker of S1 only reads. The core builds and changes the table, and after every
+change it must hand the table over (write its cache back). On the board the walker
+loses when the table changes more often than about every 64–128 lookups. What if the
+core never touches the table, and the walker does the PUTs and DELETEs too?
+
+### What was built (`rtl/ref/kv_walker.v`)
+- **The core gives a key, a value and an operation** (GET, PUT, DELETE) and takes a
+  result. The walker hashes the key, walks the chain, and reads and writes DRAM. The
+  table's layout is that of S1.
+- **No handover:** nothing of the table is ever in the core's cache.
+- **No address of the table reaches the core.** User code on Linux would need neither a
+  huge page nor a physical address: only the walker's register page and, for batches,
+  one fixed buffer for the lists, mapped once by a driver, as a network card's rings
+  are. This is a property of the design; the simulation has no virtual memory and no
+  Linux, so it is not proven.
+- **Order:** operations on one bucket are done in the order they were given; GETs on one
+  bucket may overlap. An operation that must wait holds back those behind it.
+- **Two ways to give operations:** one by one through registers, or one command for a
+  whole list in DRAM (a batch), whose results the walker writes to another list.
+- **Nodes** come from a stack of 256 freed ones on chip, else from the next unused one.
+- `rtl/ref/walker_cache.v` also takes the walker's writes now (write-through, by word).
+- `rtl/ref/walker.v` and the board are unchanged.
+
+### How fast can it run? (`tools/kv-timing.sh`, an estimate)
+Steps 7 and 8 assumed that the walker reaches the core's clock. For S2 this was checked
+by mapping the RTL onto ASAP7 cells (yosys and abc) and taking the slowest path between
+flip-flops:
+
+| Part | Slowest path | Highest clock |
+| --- | --- | --- |
+| Hash in one cycle (first version) | 752 ps | 1.3 GHz |
+| Hash in three steps (now; the slowest step) | 329 ps | 3.0 GHz |
+| Same-bucket check, 8 / 16 contexts | 221 / 226 ps | 4.5 / 4.4 GHz |
+| **Whole walker**, 8 DRAM requests queued | 1,277 ps | **0.8 GHz** |
+| **Whole walker**, 16 DRAM requests queued | 1,417 ps | **0.7 GHz** |
+
+- **The slowest path starts where a line arrives from DRAM:** in one cycle the walker
+  picks words out of the line, compares the key, computes the next address and queues
+  the next request.
+- **This is optimistic.** Nothing is placed, so wires cost nothing; the walker's cache is
+  not included; the simulated walker queues 64 requests, not 16; and ASAP7 is a research
+  library, not a process one can order. **We therefore take 0.5 GHz as what this RTL
+  might reach.** More pipeline steps would raise it; the next section asks whether that
+  is needed.
+
+### A clock of its own
+In a chip the walker need not share the core's clock. `WDIV` in `tb/tb_rv32_dram.v`
+gives the walker and its cache a whole fraction of it. Everything that crosses goes
+through queues with two flip-flops of synchronisation (`tb/wk_bridge.v`), so the
+crossing's cost is counted.
+
+The rule to test: **the walker's clock has to keep up with the DRAM channel, not with the
+core.** The modelled channel delivers a line every 4 ns, so a walker that takes one line
+a cycle needs at least 0.25 GHz.
+
+### How it was measured (`bench/kvmix.c`, `tools/sweep-kv.sh`)
+- 2,048 operations on hashget's table (16,384 keys, 8,192 buckets, the same skewed keys),
+  in three mixes: GETs only; 10% writes (8% PUT, 2% DELETE); 50% writes (40% and 10%).
+- Opponents on the same core: plain, prefetch 4 ahead, AMAC with 8 slots and, with 16
+  MSHRs, 16. The best of these is the reference at each point. S1 is run too: GETs at
+  the walker, writes by the core, a handover before the next GET.
+- DRAM fixed in nanoseconds as in step 7. S1's walker runs at the core's clock.
+
+### Results (ns per operation; raw data in `results/sim-kv.txt`)
+Core at 4 GHz, 16 MSHRs, 16 contexts, **S2 at 0.5 GHz**, operations through registers:
+
+| Mix | Best software | S1 (at 4 GHz) | S2 | S2 + 256 lines |
+| --- | --- | --- | --- | --- |
+| GETs only | 63.8 | 38.1 | 39.3 (1.62×) | 26.7 (**2.39×**) |
+| 10% writes | 79.5 | 88.2 | 40.1 (1.98×) | 26.8 (**2.97×**) |
+| 50% writes | 121.2 | 226.2 | 54.3 (2.23×) | 28.2 (**4.30×**) |
+
+The same with 8 MSHRs and 8 contexts:
+
+| Mix | Best software | S1 (at 4 GHz) | S2 | S2 + 256 lines |
+| --- | --- | --- | --- | --- |
+| GETs only | 63.8 | 54.0 | 56.4 (1.13×) | 32.3 (**1.97×**) |
+| 10% writes | 79.5 | 97.5 | 52.1 (1.53×) | 31.6 (**2.51×**) |
+| 50% writes | 121.2 | 226.3 | 61.6 (1.97×) | 32.7 (**3.71×**) |
+
+The walker's clock (core at 4 GHz, 16 contexts, GETs only):
+
+| Walker's clock | Registers | Registers, 256 lines | Batch | Batch, 256 lines |
+| --- | --- | --- | --- | --- |
+| 4 GHz, no crossing | 37.5 | 19.5 | 39.5 | 23.6 |
+| 2 GHz | 37.6 | 20.6 | 40.5 | 23.4 |
+| 1 GHz | 37.9 | 21.5 | 40.7 | 23.8 |
+| 0.5 GHz | 39.3 | 26.7 | 40.0 | 24.1 |
+| 0.25 GHz | 45.8 | 44.1 | 42.0 | 26.4 |
+
+Core at 1 GHz, 16 MSHRs, 16 contexts (best software 209.8, 186.5, 180.3; S1 42.1, 139.9,
+356.9):
+
+| Mix | Registers, walker at 1 GHz | at 0.5 GHz | Batch, 256 lines, 1 GHz | at 0.5 GHz |
+| --- | --- | --- | --- | --- |
+| GETs only | 45.8 | 63.9 | 25.7 | 26.2 |
+| 10% writes | 46.5 | 64.3 | 25.9 | 26.2 |
+| 50% writes | 54.5 | 67.5 | 28.4 | 28.7 |
+
+### What we read from it
+- **Writes no longer hurt.** S1 loses as soon as the table changes: 0.90× with 10% writes
+  and 0.54× with 50% at 4 GHz. S2 wins in every mix, and by more the more is written,
+  because the software gets slower and S2 hardly does.
+- **The walker does not need the core's clock.** Without a cache, going from 4 to 0.5 GHz
+  costs 5–9%; the drop comes at 0.25 GHz, where the rule puts the limit. More pipeline
+  steps would gain little here.
+- **With a cache the clock matters more,** because a hit does not wait for DRAM: through
+  registers 21.5 ns at 1 GHz and 26.7 at 0.5.
+- **A batch makes a slow walker good enough.** Through registers every result is a round
+  trip between the clocks. With one command for the list the time hardly depends on
+  the walker's clock: 26.4 ns at 0.25 GHz, against 44.1. "Decide once" again.
+- **What limits S2 without a cache is how many operations run at once.** With about 100 ns
+  per read and a line every 4 ns, some 25 reads must be in flight to fill the channel;
+  S2 has 8 or 16 contexts.
+
+### How it was checked
+- Every simulation of the sweep gives the host's checksum (66 of software and S1, 132 of
+  S2), which covers each result and the number of nodes compared.
+- `tools/test-kv.sh`: the heaviest mix through registers and in a batch, without and with
+  a cache, and with the walker at half the clock. Six planted faults must be noticed, and
+  are: order on a bucket lost, a one-word write that writes the line, a wrong node
+  reused, a write that misses the cache, and two ways of keeping a line that was written
+  while it was on its way. The last two never changed a benchmark's checksum, so
+  `tb/tb_walker_cache.v` forces that order of events on the cache alone.
+- `tools/test-walker-cache.sh` passes with the extended cache, and `tools/test-dram.sh`
+  gives the cycles of `results/dram-s0.txt` for every default run.
+
+### Limits
+- **Simulation only,** time only. Energy and area are not measured, and the 256-line cache
+  doubles the SRAM of the system.
+- The GETs-only opponent is weaker than in step 7: AMAC here also handles writes. Step
+  7's best software takes 49.0 ns per GET at 4 GHz with 16 MSHRs; against that S2 at
+  0.5 GHz with a cache would lead by 1.8×, not 2.4×.
+- **Writing the batch's list is not counted:** it is input, made before the measured region.
+  In the software's favour, its bucket numbers are input too, while S2 hashes each key.
+- **The DRAM controller always accepts a request.** A real one has finite queues, so the
+  walker needs a way to be told to wait.
+- 32-bit keys and values, a table of fixed size, at most 256 freed nodes kept.
+- The core is the simple in-order one of the earlier steps.
+
 ## Next steps
 1. **An out-of-order reference.** A core that can overlap misses by itself is
    the walker's toughest opponent.
@@ -582,5 +727,7 @@ included; other points within 4%): 4.26 without a cache, 3.36 with 32 lines, 2.6
    on the board.
 4. S1 for chase: a rearranger on the memory side. For embed: walker +
    adder (done on the board, `docs/walker-board.md`; not yet in this simulation).
-5. Sensitivity tests: latency 50, 100, 150 ns, data size, and key skew. (The clock,
+5. S2 (step 9) on the board: the only place to prove it under Linux with virtual
+   addresses. It first needs a wait signal from the DRAM controller.
+6. Sensitivity tests: latency 50, 100, 150 ns, data size, and key skew. (The clock,
    which is latency in cycles, and the MSHRs and AMAC slots: step 7.)

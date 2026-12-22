@@ -145,6 +145,12 @@ The walker is the strongest candidate so far, but **not yet the answer**. Still 
   as the CPU's) brings the reads down to the software's level and the lead at 4 GHz
   back to 2.0–2.3× (`docs/structured-memory.md`, steps 7 and 8). What that cache costs
   in energy and area is not measured yet.
+- **It loses when its table changes often.** A new version owns the table: the CPU only
+  says GET, PUT or DELETE and never touches the table, so nothing has to be handed over.
+  In simulation it wins with half the operations writes too: 2.2× at 4 GHz, 4.3× with a
+  cache of its own. It also showed that the walker need not run at the CPU's clock, only
+  keep up with DRAM: 0.5 GHz is enough (`docs/structured-memory.md`, step 9). It is not on
+  the board yet.
 - **The walker is only one part.** It lowers the cost on the memory side. The cost of
   choosing inside the CPU core, the finding of chapter 4, has not been touched.
 
@@ -160,7 +166,7 @@ not a result.
 | 2 | `docs/cell-rtl.md`, `docs/cell-board.md`, `docs/kernel.md` | `rtl/cell/`, `rtl/board/board_*.v`, `fpga/nexys-video.xdc` | Dropped, kept as evidence |
 | 3 | `docs/comparison.md` | `rtl/ref/sys_array.v`, `rtl/ref/rv32_core.v`, `rtl/cell/df_pe.v` | Done; the RV32I core is used again in chapter 5 |
 | 4 | `docs/report.md` | `tools/breakdown.py`, `rtl/ref/alu_stage.v` | Main finding |
-| 5 | `docs/structured-memory.md` | `rtl/ref/walker.v`, `rtl/ref/dcache.v`, `tb/dram_model.v` | Candidate; energy not measured yet |
+| 5 | `docs/structured-memory.md` | `rtl/ref/walker.v`, `rtl/ref/kv_walker.v`, `rtl/ref/dcache.v`, `tb/dram_model.v` | Candidate; energy not measured yet |
 | 6 | `docs/walker-board.md` | `rtl/board/walk*.v`, `fpga/rocket/`, `bench/sweep.c` | Candidate; energy not measured yet |
 
 To check the numbers yourself, start at [VERIFY.md](../VERIFY.md). The tools' original

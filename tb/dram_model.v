@@ -19,7 +19,12 @@
 //   1 GHz, one DDR4-2133 channel); data waits for a free bus slot. Reads may
 //   so complete out of order.
 // - Writes are posted: taken at once, no response; they occupy their bank
-//   and a bus slot like a read, and change the bank's open row.
+//   and a bus slot like a read, and change the bank's open row. m_wmask
+//   says which 32-bit words of the line are written (a DRAM write with data
+//   mask; the cache always writes all 16).
+// - A read's data are taken from the array when it completes, so a read
+//   sees every write that was issued before its data come back. Units that
+//   need the older contents must not issue the write until then.
 // - With one request at a time this is the same as a fixed T_HIT / T_MISS.
 // - A request with m_near set comes from a unit beside the controller (the
 //   walker of system S1) rather than through the cache: its latency is
@@ -35,8 +40,10 @@ module dram_model #(
     parameter IDW = 5,
     parameter MAXQ = 64,
     // cycles of bus schedule kept ahead; grows with T_BUS, so a slower bus
-    // (a faster core, tools/sweep-ghz.sh) does not run past it
-    parameter RING = 512 * T_BUS
+    // (a faster core, tools/sweep-ghz.sh) does not run past it, and holds the
+    // backlog of posted writes when S2 builds its table at 4 GHz. Only room
+    // to book slots: the timing does not depend on it.
+    parameter RING = 4096 * T_BUS
 ) (
     input  wire           clk,
     input  wire           m_req,
@@ -44,6 +51,7 @@ module dram_model #(
     input  wire           m_near,
     input  wire [31:0]    m_addr,
     input  wire [511:0]   m_wdata,
+    input  wire [15:0]    m_wmask,
     input  wire [IDW-1:0] m_id,
     output reg            m_rvalid,
     output reg  [IDW-1:0] m_rid,
@@ -117,7 +125,8 @@ module dram_model #(
             for (i = 0; i < T_BUS; i = i + 1) busy_slot[(t + i) % RING] = 1'b1;
             if (m_we) begin
                 writes = writes + 1;
-                mem[line] = m_wdata;
+                for (i = 0; i < 16; i = i + 1)
+                    if (m_wmask[i]) mem[line][i * 32 +: 32] = m_wdata[i * 32 +: 32];
             end else begin
                 reads = reads + 1;
                 nq = -1;

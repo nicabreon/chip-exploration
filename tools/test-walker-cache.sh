@@ -30,7 +30,7 @@ WANT=$("$OUT/hw3.host")
 
 # the planted faults, each in its own copy of the cache
 sed 's/            if (inv) begin/            if (1'"'"'b0) begin/' rtl/ref/walker_cache.v >"$OUT/wc_noinv.v"
-sed 's/wire          hit = w_req \&\& vld\[idx\] \&\& tg\[idx\] == tag;/wire          hit = w_req \&\& vld[idx];/' \
+sed 's/wire          here = vld\[idx\] \&\& tg\[idx\] == tag;/wire          here = vld[idx];/' \
     rtl/ref/walker_cache.v >"$OUT/wc_notag.v"
 for f in noinv notag; do
     if cmp -s rtl/ref/walker_cache.v "$OUT/wc_$f.v"; then echo "fault $f not planted"; exit 1; fi
