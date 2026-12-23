@@ -538,34 +538,34 @@ by that one core):
   fix.
 
 ### More operations at once (simulated)
-S2 on the board keeps 8 operations under way, each waiting for DRAM most of the time.
+S2 on the board kept 8 operations under way at first, each waiting for DRAM most of the time.
 Would 16 or 32 be faster? `tools/sweep-kv-board.py` simulates the board's S2 on
 LiteDRAM's own controller and a model of the board's DDR3, on a table of 2^18 keys.
 Millions of operations per second at 50 MHz, 2026-12-23:
 
 | Work | Board, 8 | Simulated, 8 | 16 | 32 | 16, short refresh | 16, short refresh and row wait |
 | --- | --- | --- | --- | --- | --- | --- |
-| GETs, uniform keys | 3.88 | 3.96 | 5.14 (1.30×) | 5.12 (1.29×) | 5.75 | 6.96 |
-| GETs, skewed keys | 3.11 | 3.13 | 4.23 (1.35×) | 4.34 (1.39×) | 4.73 | 5.71 |
-| 10% writes, uniform keys | 3.71 | 3.73 | 4.79 (1.29×) | 4.82 (1.29×) | 5.30 | 6.40 |
-| 10% writes, skewed keys | 3.80 | 3.65 | 4.65 (1.27×) | 4.66 (1.28×) | 5.22 | 6.24 |
-| 50% writes, uniform keys | 3.19 | 3.17 | 3.77 (1.19×) | 3.88 (1.22×) | 4.24 | 4.98 |
-| 50% writes, skewed keys | 3.38 | 3.26 | 3.84 (1.18×) | 3.94 (1.21×) | 4.32 | 5.05 |
+| GETs, uniform keys | 3.88 | 3.96 | 5.16 (1.30×) | 5.11 (1.29×) | 5.79 | 6.99 |
+| GETs, skewed keys | 3.11 | 3.13 | 4.21 (1.35×) | 4.39 (1.40×) | 4.72 | 5.72 |
+| 10% writes, uniform keys | 3.71 | 3.72 | 4.80 (1.29×) | 4.80 (1.29×) | 5.34 | 6.41 |
+| 10% writes, skewed keys | 3.80 | 3.64 | 4.70 (1.29×) | 4.73 (1.30×) | 5.21 | 6.20 |
+| 50% writes, uniform keys | 3.19 | 3.16 | 3.81 (1.21×) | 3.81 (1.21×) | 4.23 | 5.02 |
+| 50% writes, skewed keys | 3.38 | 3.24 | 3.86 (1.19×) | 3.92 (1.21×) | 4.33 | 5.03 |
 
-- **The simulation can be compared with the board:** with 8 operations it is within 4% of
+- **The simulation can be compared with the board:** with 8 operations it is within 5% of
   it in every mix.
-- **16 operations bring 18–35%, 32 hardly more.** With 32 only 19 to 25 are under way:
+- **16 operations bring 19–35%, 32 hardly more.** With 32 only 19 to 25 are under way:
   the rest wait for the list of operations, whose lines come back later as DRAM fills up.
 - **The list must keep up.** All columns here have 8 of its lines in flight; the board
-  has 4. For 8 operations that changes nothing; 16 gain 3–10% from it (4.68 with 4 lines
+  had 4. For 8 operations that changes nothing; 16 gain 3–10% from it (4.73 with 4 lines
   for uniform GETs). The coherent DMA port is a simple model here (a line at least every
-  16 cycles); whether the CPU's own port takes 8 at once has not been tried.
+  16 cycles); the CPU's own port is in the next section.
 - **DRAM is the limit, but not its bandwidth.** With 16 operations S2 uses 35–44%
   of the peak. The time goes to opening rows, about three for each operation, and to
   refresh.
 - **LiteDRAM waits longer after a refresh than the chip needs.** A 4 Gb chip needs 260 ns.
   LiteDRAM counts 208 DRAM clocks, which are 260 ns at 800 MHz but 1,040 ns at the board's
-  200 MHz: 13% of all time. The right wait gives S2 11–13% more, also with 8 operations.
+  200 MHz: 13% of all time. The right wait gives S2 11–12% more, also with 8 operations.
   It would help the CPU too, so S2's lead may grow less than that.
 - **The wait between opening two rows may be too long as well:** 40 ns, where 20 may be
   enough. With both waits short, 16 operations reach 1.5–1.8× the simulated 8 of today
@@ -576,17 +576,83 @@ What it costs, in Vivado by itself without the rest of the system (`tools/fpga-k
 
 | Operations | Lines of the list | LUT | Flip-flops | Highest clock |
 | --- | --- | --- | --- | --- |
-| 8 | 4 | 12,281 | 4,025 | 64 MHz |
-| 16 | 8 | 14,967 (+22%) | 4,604 | 53 MHz |
-| 32 | 8 | 18,836 (+53%) | 5,748 | 51 MHz |
+| 8 | 4 | 11,247 | 4,021 | 71 MHz |
+| 16 | 8 | 12,894 (+15%) | 4,601 | 72 MHz |
+| 32 | 8 | 15,276 (+36%) | 5,781 | 56 MHz |
 
-- **16 is the better size here:** 22% more LUTs for 18–35% more speed; 32 takes 53% more
-  LUTs for almost the same speed.
-- **The clock is the risk.** The board runs at 50 MHz. The bitstream with two cores had
-  only 0.11 ns left with 8 operations, so 16 may not fit beside them as it is. The slowest
-  path goes from an operation's address to the data of the request in one cycle; a
-  register in it would help, at the price of a cycle for each access.
-- None of this has run on the board yet.
+- **16 is the better size here:** 15% more LUTs for about 20–35% more speed; 32 takes 36%
+  more LUTs for almost the same speed.
+- **One path was made shorter for this.** A write no longer leaves the request queue in
+  the cycle in which it is made; only reads do. That path, from an operation's address to
+  the data of the request, held 16 operations at 53 MHz (now 72) and took 14,967 LUTs. The
+  simulated speeds stay within 2%.
+
+### More operations at once, on the board
+16 operations, 8 lines of the list and the right wait after a refresh (260 ns), beside the
+same two NaxRiscv cores with the same caches. Millions of operations per second, all
+cores together, mean of 2 runs, 2026-12-23; "before" is the table under "Two cores":
+
+| Work | Table | Software, 1 core | Software, 2 cores | S2, before | S2, now | S2 over 1 core | S2 over 2 cores |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GETs, uniform keys | 34 MiB | 0.34 | 0.63 | 3.85 | 4.63 (1.20×) | 13.6× | 7.3× |
+| | 272 MiB | 0.30 | 0.62 | 3.84 | 4.61 (1.20×) | 14.9× | 7.5× |
+| GETs, skewed keys | 34 MiB | 0.29 | 0.56 | 3.08 | 4.10 (1.33×) | 13.8× | 7.3× |
+| | 272 MiB | 0.24 | 0.50 | 3.06 | 4.05 (1.32×) | 16.5× | 8.1× |
+| 10% writes, uniform keys | 34 MiB | 0.33 | 0.62 | 3.65 | 4.31 (1.18×) | 13.1× | 7.0× |
+| | 272 MiB | 0.29 | 0.60 | 3.65 | 4.28 (1.17×) | 14.5× | 7.1× |
+| 10% writes, skewed keys | 34 MiB | 0.31 | 0.62 | 3.55 | 4.22 (1.19×) | 13.2× | 6.8× |
+| | 272 MiB | 0.25 | 0.52 | 3.24 | 4.02 (1.24×) | 15.6× | 7.7× |
+| 50% writes, uniform keys | 34 MiB | 0.30 | 0.56 | 3.13 | 3.53 (1.13×) | 11.8× | 6.3× |
+| | 272 MiB | 0.27 | 0.54 | 3.12 | 3.53 (1.13×) | 13.0× | 6.6× |
+| 50% writes, skewed keys | 34 MiB | 0.32 | 0.64 | 3.25 | 3.61 (1.11×) | 10.9× | 5.6× |
+| | 272 MiB | 0.25 | 0.52 | 3.00 | 3.44 (1.15×) | 13.4× | 6.6× |
+
+- **S2 is 1.11–1.33× as fast as before,** and 5.6–8.1× as fast as the best software on
+  both cores (before: 5.4–6.8×).
+- **The software gains 6–10%,** from the shorter wait after a refresh; nothing else changed
+  for it. What the wait and the 16 operations bring S2 has not been measured apart on the
+  board; in the simulation they are 11–12% and 19–35%.
+- **S2 did not get larger:** 14,252 LUT beside 14,245 before, because of the shorter path.
+- The CPU's coherent DMA port took 4 reads at once. `fpga/rocket/nax.patch` and
+  `nax-dma8.scala` make it 8: 64 lines in 579–604 cycles in place of 728–774.
+
+**The board stays below the simulation.** On the table of 2^18 keys, one core, millions of
+operations per second:
+
+| Work | Simulated, simple port | Simulated behind the CPU | Board | Board, four lines of results at once |
+| --- | --- | --- | --- | --- |
+| GETs, uniform keys | 5.79 | 5.39 | 4.56 | 3.20 |
+| GETs, skewed keys | 4.72 | 4.63 | 4.13 | 2.98 |
+| 10% writes, uniform keys | 5.34 | 4.96 | 4.29 | 3.06 |
+| 10% writes, skewed keys | 5.21 | 4.69 | 4.35 | 3.09 |
+| 50% writes, uniform keys | 4.23 | 3.83 | 3.52 | 2.63 |
+| 50% writes, skewed keys | 4.33 | 4.06 | 3.68 | 2.75 |
+
+- "Simple port" is the column with the short refresh above. "Behind the CPU"
+  (`tools/sweep-kv-nax.sh`) puts S2 on the DMA port of the generated cores and their L2.
+  That explains 15–60% of the gap, depending on the work. The rest is not explained; in
+  the simulation the cores only loop, and the L2 is almost empty.
+
+### Writing four lines of results at once: tried and dropped
+Behind the CPU a line of results has to be answered before the next one may go. With
+four lines on their way at once, each with an id of its own, the simulation gave 6.00
+in place of 5.39 million uniform GETs a second. So a second bitstream was made with it.
+**On the board it was slower,** by 13–17% with two cores and by 25–30% on the small table
+(last column above).
+
+- S2 itself did get faster: 262,144 uniform GETs in 53 ms in place of 56.
+- **But the CPU adds up the results, and it fell behind.** Before, the same loop had
+  added them all within 1 ms of S2's end; now it was done after 80 ms. Reading further
+  behind S2 or looking less often at its counter did not help (80 to 89 ms). The same was seen for work on which S2
+  is slower than before, so it is not S2's speed alone. Why the CPU's reading gets so much
+  slower is not known.
+- The simulation could not show it, because its cores do not read the results. A faster
+  part is no gain when the next one cannot keep up.
+- Also without the change the CPU is close to its limit: with the results 16,384 behind,
+  it needs 77 ms.
+
+All its checksums were right too. Its numbers are in
+`results/board-kv3-four-writes.txt`; the change is not in the RTL.
 
 ### How it was checked
 - `tools/test-kv-board.py`: random operations one by one and in batches against a plain
@@ -596,7 +662,10 @@ What it costs, in Vivado by itself without the rest of the system (`tools/fpga-k
 - On the board all 12 checksums equal the host's beside both cores. A long run of S2 alone
   (`kvstore -s 15 20`), about 72 million operations on each, also gave the host's checksums.
 - With two cores: all 24 checksums (one and two cores) equal the host's, also in a long
-  run of S2 alone (`kvstore -t 2 -d 8192 -s 15 20`).
+  run of S2 alone (`kvstore -t 2 -d 8192 -s 15 20`). With 16 operations at once all 36 do,
+  with the table of 2^18 keys, and those of the long run too.
+- `tools/test-nax-dma.sh`: the generated cores' DMA port with whole lines, 8 reads at once,
+  against what the CPU wrote.
 
 ### Size
 | | LUT | of which S2 | S1 | Setup slack |
@@ -604,8 +673,10 @@ What it costs, in Vivado by itself without the rest of the system (`tools/fpga-k
 | Rocket, S1 and S2 | 57,280 | 13,456 | 4,252 | 0.58 ns |
 | NaxRiscv, S1 and S2 | 50,217 | 13,080 | 4,206 | 0.97 ns |
 | Two NaxRiscv and an L2, S1 and S2 | 79,557 | 14,245 | 4,064 | 0.11 ns |
+| The same, S2 with 16 operations at once | 79,693 | 14,252 | 4,035 | 0.07 ns |
 
-S2 is about three times as large as S1. The design has not been made small. The first two
+S2 is about three times as large as S1. The least slack with two cores is in a core's reset,
+not in S2. The design has not been made small. The first two
 bitstreams are from before the second set of batch registers, for the second core; with
 one set in use every simulation takes the same cycles as before.
 
@@ -623,8 +694,8 @@ one set in use every simulation takes the same cycles as before.
   for the table's contents, but a driver that hides them has not been written.
 - 32-bit keys and values, a table of fixed size, one program at a time.
 
-Raw data: `results/board-kv.txt`, two cores `results/board-kv2.txt`, more operations at
-once `results/sim-kv-board.txt`.
+Raw data: `results/board-kv.txt`, two cores `results/board-kv2.txt`, 16 operations at once
+`results/board-kv3.txt`, simulated `results/sim-kv-board.txt`.
 
 ## The wrong GETs
 
@@ -699,7 +770,8 @@ What is needed outside this repository:
 | Simulation of the board walker, including 29 planted faults | `tools/test-walker-board.py` | 2 minutes |
 | Simulation of S2 for the board, including 25 planted faults | `tools/test-kv-board.py` | half a minute |
 | Simulation of S2 with 8, 16 and 32 operations at once on LiteDRAM's controller | `tools/sweep-kv-board.py`, with `--rfc` and `--rfc --rrd` for shorter waits | 1.5 minutes each |
-| Size and clock of the same | `tools/fpga-kv.sh` | 23 minutes |
+| Size and clock of the same | `tools/fpga-kv.sh` | 18 minutes |
+| Simulation of S2 behind the generated NaxRiscv | `tools/sweep-kv-nax.sh`, after its bitstream | 2 minutes |
 | Bitstream | `tools/rocket-soc.sh` | ±14 minutes |
 | NaxRiscv bitstream | `CPU=naxriscv SOC=nax tools/rocket-soc.sh`; 8 misses: `SOC=nax8` and `CPU_ARGS="--scala-file gen.scala --scala-file $PWD/fpga/rocket/nax-refill8.scala"` | ±10 minutes |
 | Simulation of NaxRiscv with its DMA port | `SOC=nax tools/test-nax-dma.sh` | half a minute |
@@ -712,6 +784,7 @@ What is needed outside this repository:
 | Large tables (on the board) | build with `PROGS=sweepbig tools/build-bench-linux.sh` and send it; `echo 190 > /proc/sys/vm/nr_hugepages` right after boot; `sweepbig 2` | 16 minutes on Rocket, 12 on NaxRiscv |
 | S2 against software (on the board) | bitstreams `SOC=kv tools/rocket-soc.sh` and `CPU=naxriscv SOC=naxkv tools/rocket-soc.sh`; build with `PROGS=kvstore tools/build-bench-linux.sh` and send it; 190 huge pages as above; `kvstore -h 2` | 8 minutes on Rocket; `kvstore -s 15 20` 2 minutes. `-h` hands over with `walk_clean.v`, as in the results; without it by reading 512 KiB |
 | The same with two cores (on the board) | bitstream `CPU=naxriscv SOC=nax2 CPU_ARGS="--cpu-count 2 --l2-bytes 524288 --l2-ways 8 --scala-file gen.scala --scala-file $PWD/fpga/rocket/nax-refill8.scala" tools/rocket-soc.sh`; boot with `images-nax2` (`tools/rocket-linux.sh`); `kvstore -t 2 -d 8192` and `kvstore -t 1 -d 8192` | 6 minutes each |
+| The same, S2 with 16 operations at once | `patch -p1` with `fpga/rocket/nax.patch` in `verilog/ext/NaxRiscv`; `SOC=nax16`, and at the end of `CPU_ARGS` also `--scala-file $PWD/fpga/rocket/nax-dma8.scala --kv-contexts 16 --kv-lines 8`; the rest as above. The wait after a refresh is now 260 ns in every bitstream | 22 minutes for the bitstream |
 | Long tests on the board | `/root/bench/walkstress 15`, `/root/bench/cleandiag 700 hp` | 1–2 minutes |
 
 These steps were tried from start to finish on 21 December 2026, except generating

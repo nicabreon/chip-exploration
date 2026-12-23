@@ -33,7 +33,7 @@ plant() {   # name, file, from, to
 }
 plant noclash rtl/ref/kv_walker.v \
     '(s_wr || ctyp\[k\] != GET)) s_clash = 1'"'"'b1;' '(s_wr || ctyp[k] != GET)) s_clash = 1'"'"'b0;'
-plant fullmask rtl/ref/kv_walker.v 'x_wm = 16'"'"'d1 << x_a0' 'x_wm = 16'"'"'hffff << 0 * x_a0'
+plant fullmask rtl/ref/kv_walker.v 'x_wm = 16'"'"'d1 << q_a0' 'x_wm = 16'"'"'hffff << 0 * q_a0'
 plant badfree rtl/ref/kv_walker.v 'fs\[fs_n\] <= r_nnum;' 'fs[fs_n] <= r_nnum + 32'"'"'d1;'
 plant nowt rtl/ref/walker_cache.v 'if (here \&\& !(f_keep \&\& f_idx == idx))' 'if (1'"'"'b0)'
 

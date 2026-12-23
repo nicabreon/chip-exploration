@@ -69,7 +69,9 @@
 // DRAM side: ids are 2^IW + slot (slot < C: a context; C to C + NL - 1: a
 // reader of the operation list), IW + 1 bits; writes carry no id. Requests wait in
 // a queue (OQ) and leave one a cycle, in order; the first of a cycle leaves
-// at once when the queue is empty.
+// at once when the queue is empty and it is a read. A write's data come from
+// the queue only, so that they are not made from a line that arrives in the
+// same cycle (the slowest path before).
 // The controller may refuse: a request is taken in a cycle with d_req and
 // d_ready, and stays unchanged on the outputs until then. Lines read must
 // always be taken by the walker (there is no wait the other way). While
@@ -333,19 +335,28 @@ module kv_walker #(
     reg [4:0]     o_sent;                            // of the oldest row
     wire          oq_any = oq_h != oq_t;
     wire [4:0]    h_v = oq_v[oq_h[OQW-1:0]] & ~o_sent;
-    wire [4:0]    o_v = oq_any ? h_v : n_v;
+    wire          n_rd = n_v[0] ? r_follow : n_v[2] || n_v[3];       // its first is a read
+    wire [4:0]    o_v = oq_any ? h_v : n_rd ? n_v : 5'd0;
     wire [4:0]    o_pick = o_v & (~o_v + 5'd1);      // the first of them
     wire          o_go = !(d_req && !d_ready) && o_v != 0;
     wire [4:0]    n_keep = n_v & ~(!oq_any && o_go ? o_pick : 5'd0);
     wire          o_pop = oq_any && o_go && h_v == o_pick;
     // the request it stands for
-    wire [31:0]   x_a0, x_d0, x_val, x_head, x_a1, x_d1, x_a2, x_a3, x_a4;
-    wire          x_we, x_ins;
-    wire [IW-1:0] x_id0, x_id2, x_id3;
+    wire [31:0]   q_a0, x_d0, x_val, x_head, x_a1, x_d1, q_a2, q_a3, x_a4;
+    wire          q_we, x_ins;
+    wire [IW-1:0] q_id0, q_id2, q_id3;
     wire [15:0]   x_mask;
     wire [511:0]  x_res;
-    assign {x_a0, x_d0, x_val, x_head, x_we, x_ins, x_id0, x_a1, x_d1, x_a2, x_id2, x_a3, x_id3,
-            x_a4, x_mask, x_res} = oq_any ? oq_row[oq_h[OQW-1:0]] : n_row;
+    assign {q_a0, x_d0, x_val, x_head, q_we, x_ins, q_id0, x_a1, x_d1, q_a2, q_id2, q_a3, q_id3,
+            x_a4, x_mask, x_res} = oq_row[oq_h[OQW-1:0]];
+    // the reads may be of this cycle
+    wire [31:0]   x_a0 = oq_any ? q_a0 : r_naddr;
+    wire [31:0]   x_a2 = oq_any ? q_a2 : s_addr;
+    wire [31:0]   x_a3 = oq_any ? q_a3 : b_list + (b_rq_line << 6);
+    wire          x_we = oq_any && q_we;
+    wire [IW-1:0] x_id0 = oq_any ? q_id0 : rslot;
+    wire [IW-1:0] x_id2 = oq_any ? q_id2 : {{(IW-CW){1'b0}}, c_free};
+    wire [IW-1:0] x_id3 = oq_any ? q_id3 : b_lid;
     wire [31:0]   x_addr = (x_a0 & {32{o_pick[0]}}) | (x_a1 & {32{o_pick[1]}}) | (x_a2 & {32{o_pick[2]}}) |
                            (x_a3 & {32{o_pick[3]}}) | (x_a4 & {32{o_pick[4]}});
     wire [IW:0]   x_id = o_pick[0] && !x_we ? {1'b1, x_id0} : o_pick[2] ? {1'b1, x_id2} :
@@ -362,14 +373,14 @@ module kv_walker #(
             x_wd[x_a1[5:2] * 32 +: 32] = x_d1;
             x_wm = 16'd1 << x_a1[5:2];
         end else if (o_pick[0] && x_ins) begin
-            x_wd[(x_a0[5:2] + key_w) * 32 +: 32] = x_d0;
-            x_wd[(x_a0[5:2] + val_w) * 32 +: 32] = x_val;
-            x_wd[(x_a0[5:2] + next_w) * 32 +: 32] = x_head;
-            x_wm = (16'd1 << (x_a0[5:2] + key_w)) | (16'd1 << (x_a0[5:2] + val_w)) |
-                   (16'd1 << (x_a0[5:2] + next_w));
+            x_wd[(q_a0[5:2] + key_w) * 32 +: 32] = x_d0;
+            x_wd[(q_a0[5:2] + val_w) * 32 +: 32] = x_val;
+            x_wd[(q_a0[5:2] + next_w) * 32 +: 32] = x_head;
+            x_wm = (16'd1 << (q_a0[5:2] + key_w)) | (16'd1 << (q_a0[5:2] + val_w)) |
+                   (16'd1 << (q_a0[5:2] + next_w));
         end else if (o_pick[0] && x_we) begin
-            x_wd[x_a0[5:2] * 32 +: 32] = x_d0;
-            x_wm = 16'd1 << x_a0[5:2];
+            x_wd[q_a0[5:2] * 32 +: 32] = x_d0;
+            x_wm = 16'd1 << q_a0[5:2];
         end
     end
     always @(posedge clk) if (n_keep != 0) begin

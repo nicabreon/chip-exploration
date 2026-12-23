@@ -1,0 +1,13 @@
+diff --git a/src/main/scala/naxriscv/platform/litex/NaxSoc.scala b/src/main/scala/naxriscv/platform/litex/NaxSoc.scala
+index cbcd00e..815c6fb 100644
+--- a/src/main/scala/naxriscv/platform/litex/NaxSoc.scala
++++ b/src/main/scala/naxriscv/platform/litex/NaxSoc.scala
+@@ -71,7 +71,7 @@ class NaxSoc(c : NaxSocConfig) extends Component{
+         )
+       )
+ 
+-      val bridge = new Axi4ToTilelinkFiber(64, 4)
++      val bridge = new Axi4ToTilelinkFiber(64, sys.props.getOrElse("nax.dma.slots", "4").toInt)
+       bridge.up load bus.pipelined(ar = StreamPipe.HALF, aw = StreamPipe.HALF, w = StreamPipe.FULL, b = StreamPipe.HALF, r = StreamPipe.FULL)
+       bridge.down.setDownConnection(a = StreamPipe.FULL)
+       memFilter.up << bridge.down

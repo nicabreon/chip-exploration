@@ -6,12 +6,12 @@ lists: a line at least every 16 cycles, 30 cycles after its data
 million operations a second at 50 MHz, and against the first column (cycles an operation; share of the
 DRAM's peak; operations under way); C/L: C operations at once, L lines of the list in flight
 mix                  board | 8/8                          | 16/8                         | 32/8
-GETs, uniform         3.88 |  3.96 1.00x (12.6; 34%;  7.9) |  5.14 1.30x ( 9.7; 44%; 14.9) |  5.12 1.29x ( 9.8; 43%; 20.5)
-GETs, skewed          3.11 |  3.13 1.00x (16.0; 32%;  7.9) |  4.23 1.35x (11.8; 44%; 15.7) |  4.34 1.39x (11.5; 45%; 24.5)
-10% writes, uniform   3.71 |  3.73 1.00x (13.4; 32%;  7.9) |  4.79 1.29x (10.4; 41%; 15.0) |  4.82 1.29x (10.4; 42%; 21.4)
-10% writes, skewed    3.80 |  3.65 1.00x (13.7; 32%;  7.9) |  4.65 1.27x (10.8; 41%; 14.7) |  4.66 1.28x (10.7; 41%; 20.9)
-50% writes, uniform   3.19 |  3.17 1.00x (15.8; 30%;  7.9) |  3.77 1.19x (13.3; 35%; 14.5) |  3.88 1.22x (12.9; 36%; 20.4)
-50% writes, skewed    3.38 |  3.26 1.00x (15.3; 30%;  7.8) |  3.84 1.18x (13.0; 35%; 13.8) |  3.94 1.21x (12.7; 36%; 19.1)
+GETs, uniform         3.88 |  3.96 1.00x (12.6; 34%;  7.9) |  5.16 1.30x ( 9.7; 44%; 15.0) |  5.11 1.29x ( 9.8; 43%; 20.6)
+GETs, skewed          3.11 |  3.13 1.00x (16.0; 32%;  7.9) |  4.21 1.35x (11.9; 43%; 15.7) |  4.39 1.40x (11.4; 45%; 24.7)
+10% writes, uniform   3.71 |  3.72 1.00x (13.4; 32%;  7.9) |  4.80 1.29x (10.4; 42%; 15.1) |  4.80 1.29x (10.4; 42%; 21.1)
+10% writes, skewed    3.80 |  3.64 1.00x (13.7; 32%;  7.9) |  4.70 1.29x (10.6; 41%; 15.1) |  4.73 1.30x (10.6; 42%; 21.0)
+50% writes, uniform   3.19 |  3.16 1.00x (15.8; 30%;  7.9) |  3.81 1.21x (13.1; 36%; 14.7) |  3.81 1.21x (13.1; 36%; 20.5)
+50% writes, skewed    3.38 |  3.24 1.00x (15.4; 30%;  7.8) |  3.86 1.19x (13.0; 35%; 13.8) |  3.92 1.21x (12.8; 36%; 19.0)
 sweep-kv-board: PASS, 18 runs of 8192 operations, no wrong result
 
 ## tools/sweep-kv-board.py --rfc
@@ -20,12 +20,12 @@ lists: a line at least every 16 cycles, 30 cycles after its data
 million operations a second at 50 MHz, and against the first column (cycles an operation; share of the
 DRAM's peak; operations under way); C/L: C operations at once, L lines of the list in flight
 mix                  board | 8/8                          | 16/8                         | 32/8
-GETs, uniform         3.88 |  4.42 1.00x (11.3; 37%;  7.9) |  5.75 1.30x ( 8.7; 49%; 14.9) |  5.69 1.29x ( 8.8; 48%; 19.7)
-GETs, skewed          3.11 |  3.49 1.00x (14.3; 36%;  7.9) |  4.73 1.35x (10.6; 49%; 15.7) |  4.88 1.40x (10.2; 50%; 24.4)
-10% writes, uniform   3.71 |  4.16 1.00x (12.0; 36%;  7.9) |  5.30 1.27x ( 9.4; 46%; 14.8) |  5.32 1.28x ( 9.4; 46%; 20.7)
-10% writes, skewed    3.80 |  4.08 1.00x (12.3; 36%;  7.9) |  5.22 1.28x ( 9.6; 46%; 14.8) |  5.25 1.29x ( 9.5; 46%; 20.8)
-50% writes, uniform   3.19 |  3.53 1.00x (14.2; 33%;  7.9) |  4.24 1.20x (11.8; 40%; 14.6) |  4.31 1.22x (11.6; 41%; 21.2)
-50% writes, skewed    3.38 |  3.65 1.00x (13.7; 33%;  7.8) |  4.32 1.18x (11.6; 39%; 13.7) |  4.42 1.21x (11.3; 40%; 18.6)
+GETs, uniform         3.88 |  4.42 1.00x (11.3; 37%;  7.9) |  5.79 1.31x ( 8.6; 49%; 14.9) |  5.63 1.27x ( 8.9; 48%; 20.1)
+GETs, skewed          3.11 |  3.49 1.00x (14.3; 36%;  7.9) |  4.72 1.35x (10.6; 49%; 15.7) |  4.84 1.39x (10.3; 50%; 24.6)
+10% writes, uniform   3.71 |  4.14 1.00x (12.1; 36%;  7.9) |  5.34 1.29x ( 9.4; 46%; 15.0) |  5.31 1.28x ( 9.4; 46%; 20.6)
+10% writes, skewed    3.80 |  4.07 1.00x (12.3; 36%;  7.9) |  5.21 1.28x ( 9.6; 46%; 14.9) |  5.24 1.29x ( 9.6; 46%; 20.8)
+50% writes, uniform   3.19 |  3.53 1.00x (14.2; 33%;  7.9) |  4.23 1.20x (11.8; 40%; 14.6) |  4.28 1.21x (11.7; 40%; 21.2)
+50% writes, skewed    3.38 |  3.63 1.00x (13.8; 33%;  7.8) |  4.33 1.19x (11.6; 39%; 13.8) |  4.38 1.21x (11.4; 40%; 18.2)
 sweep-kv-board: PASS, 18 runs of 8192 operations, no wrong result
 
 ## tools/sweep-kv-board.py --rfc --rrd
@@ -34,12 +34,12 @@ lists: a line at least every 16 cycles, 30 cycles after its data
 million operations a second at 50 MHz, and against the first column (cycles an operation; share of the
 DRAM's peak; operations under way); C/L: C operations at once, L lines of the list in flight
 mix                  board | 8/8                          | 16/8                         | 32/8
-GETs, uniform         3.88 |  4.69 1.00x (10.7; 40%;  7.9) |  6.96 1.49x ( 7.2; 59%; 15.0) |  7.26 1.55x ( 6.9; 61%; 17.9)
-GETs, skewed          3.11 |  3.69 1.00x (13.5; 38%;  7.9) |  5.71 1.55x ( 8.8; 59%; 15.7) |  6.30 1.71x ( 7.9; 65%; 22.5)
-10% writes, uniform   3.71 |  4.42 1.00x (11.3; 38%;  7.9) |  6.40 1.45x ( 7.8; 55%; 15.2) |  6.71 1.52x ( 7.5; 58%; 19.2)
-10% writes, skewed    3.80 |  4.35 1.00x (11.5; 38%;  7.9) |  6.24 1.43x ( 8.0; 55%; 15.0) |  6.52 1.50x ( 7.7; 57%; 18.9)
-50% writes, uniform   3.19 |  3.83 1.00x (13.1; 36%;  7.9) |  4.98 1.30x (10.1; 47%; 14.3) |  5.29 1.38x ( 9.5; 50%; 19.8)
-50% writes, skewed    3.38 |  3.93 1.00x (12.7; 36%;  7.8) |  5.05 1.28x ( 9.9; 46%; 13.6) |  5.36 1.36x ( 9.3; 49%; 18.4)
+GETs, uniform         3.88 |  4.69 1.00x (10.7; 40%;  7.9) |  6.99 1.49x ( 7.2; 59%; 15.0) |  7.24 1.54x ( 6.9; 61%; 17.7)
+GETs, skewed          3.11 |  3.69 1.00x (13.5; 38%;  7.9) |  5.72 1.55x ( 8.7; 59%; 15.8) |  6.36 1.72x ( 7.9; 65%; 22.7)
+10% writes, uniform   3.71 |  4.42 1.00x (11.3; 38%;  7.9) |  6.41 1.45x ( 7.8; 55%; 15.2) |  6.61 1.50x ( 7.6; 57%; 18.6)
+10% writes, skewed    3.80 |  4.33 1.00x (11.6; 38%;  7.9) |  6.20 1.43x ( 8.1; 55%; 15.0) |  6.49 1.50x ( 7.7; 57%; 19.2)
+50% writes, uniform   3.19 |  3.79 1.00x (13.2; 36%;  7.9) |  5.02 1.32x (10.0; 47%; 14.6) |  5.32 1.40x ( 9.4; 50%; 19.4)
+50% writes, skewed    3.38 |  3.90 1.00x (12.8; 36%;  7.8) |  5.03 1.29x ( 9.9; 46%; 13.7) |  5.33 1.37x ( 9.4; 49%; 17.9)
 sweep-kv-board: PASS, 18 runs of 8192 operations, no wrong result
 
 ## tools/sweep-kv-board.py -c 16,32 -l 4,8 -m 0,1,4
@@ -48,16 +48,26 @@ lists: a line at least every 16 cycles, 30 cycles after its data
 million operations a second at 50 MHz, and against the first column (cycles an operation; share of the
 DRAM's peak; operations under way); C/L: C operations at once, L lines of the list in flight
 mix                  board | 16/4                         | 32/4                         | 16/8                         | 32/8
-GETs, uniform         3.88 |  4.68 1.00x (10.7; 40%; 12.8) |  4.58 0.98x (10.9; 39%; 13.8) |  5.14 1.10x ( 9.7; 44%; 14.9) |  5.12 1.09x ( 9.8; 43%; 20.5)
-GETs, skewed          3.11 |  4.09 1.00x (12.2; 42%; 14.9) |  4.04 0.99x (12.4; 41%; 18.3) |  4.23 1.03x (11.8; 44%; 15.7) |  4.34 1.06x (11.5; 45%; 24.5)
-50% writes, uniform   3.19 |  3.61 1.00x (13.8; 34%; 12.7) |  3.59 0.99x (13.9; 34%; 14.8) |  3.77 1.04x (13.3; 35%; 14.5) |  3.88 1.07x (12.9; 36%; 20.4)
+GETs, uniform         3.88 |  4.73 1.00x (10.6; 40%; 13.0) |  4.63 0.98x (10.8; 39%; 13.9) |  5.16 1.09x ( 9.7; 44%; 15.0) |  5.11 1.08x ( 9.8; 43%; 20.6)
+GETs, skewed          3.11 |  4.09 1.00x (12.2; 42%; 14.7) |  4.03 0.99x (12.4; 42%; 18.0) |  4.21 1.03x (11.9; 43%; 15.7) |  4.39 1.07x (11.4; 45%; 24.7)
+50% writes, uniform   3.19 |  3.60 1.00x (13.9; 34%; 12.8) |  3.57 0.99x (14.0; 34%; 14.5) |  3.81 1.06x (13.1; 36%; 14.7) |  3.81 1.06x (13.1; 36%; 20.5)
 sweep-kv-board: PASS, 12 runs of 8192 operations, no wrong result
 
+## tools/sweep-kv-nax.sh
+latency: read 8, write 1; tRP 2 tRCD 2 tWR 2 tWTR 2 tRFC 14 tREFI 391 tFAW 3 tCCD 1 tRRD 2 tRC 4 tRAS 3
+mix 0: 16 operations, 8 lines:  9.28 cycles an operation, 5.39 million a second at 50 MHz, a line of the list after 163 cycles
+mix 1: 16 operations, 8 lines: 10.81 cycles an operation, 4.63 million a second at 50 MHz, a line of the list after 167 cycles
+mix 2: 16 operations, 8 lines: 10.09 cycles an operation, 4.96 million a second at 50 MHz, a line of the list after 172 cycles
+mix 3: 16 operations, 8 lines: 10.67 cycles an operation, 4.69 million a second at 50 MHz, a line of the list after 183 cycles
+mix 4: 16 operations, 8 lines: 13.07 cycles an operation, 3.83 million a second at 50 MHz, a line of the list after 224 cycles
+mix 5: 16 operations, 8 lines: 12.33 cycles an operation, 4.06 million a second at 50 MHz, a line of the list after 227 cycles
+sweep-kv-nax: PASS, 6 mixes, no wrong result
+
 ## tools/fpga-kv.sh (Vivado 2026.2, xc7a200tsbg484-1, out of context, 12 ns asked for)
-KV 8 4 slack -3.555 levels 22 cells 16745 ff 4025 from d_rid_reg[1]_rep__0/C to u_kv/d_wdata_reg[486]/D
-KV 16 8 slack -6.739 levels 22 cells 19471 ff 4604 from u_kv/caddr_reg[5][3]/C to u_kv/d_wdata_reg[96]/D
-KV 32 8 slack -7.479 levels 25 cells 23784 ff 5748 from u_kv/caddr_reg[7][3]/C to u_kv/d_wdata_reg[275]/D
+KV 8 4 slack -2.160 levels 15 cells 15770 ff 4021 from u_kv/caddr_reg[6][2]/C to u_kv/oq_row_reg_0_63_747_749/RAMA/WE
+KV 16 8 slack -1.944 levels 13 cells 17521 ff 4601 from d_rid_reg[1]_replica_3/C to u_kv/oq_row_reg_0_63_450_452/RAMA/WE
+KV 32 8 slack -5.920 levels 20 cells 20133 ff 5781 from d_rid_reg[1]_replica_1/C to u_kv/d_wdata_reg[475]/D
 operations/lines   LUT  LUTRAM     FF  BRAM36  highest clock
-8/4              12281    4210   4025     0.0    64 MHz
-16/8             14967    4174   4604     0.0    53 MHz
-32/8             18836    5278   5748     0.0    51 MHz
+8/4              11247    4154   4021     0.0    71 MHz
+16/8             12894    4164   4601     0.0    72 MHz
+32/8             15276    5296   5781     0.0    56 MHz

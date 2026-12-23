@@ -3,7 +3,8 @@
 # Simulates the generated NaxRiscv with tb/tb_nax_dma.v (about half a minute).
 # Run it after tools/rocket-soc.sh with CPU=naxriscv.
 # Env: NETLIST (default: the one of $LITEX/rocket-$SOC), CC (a riscv64
-# compiler; default Buildroot's). iverilog must be in PATH.
+# compiler; default Buildroot's), L2=1 (a core with an L2), SLOTS (reads the DMA port
+# takes at once, 4, or 8 with nax-dma8.scala). iverilog must be in PATH.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LITEX=${LITEX:-$HOME/litex}
@@ -25,7 +26,7 @@ d = open(sys.argv[1], "rb").read(); d += b"\0" * (-len(d) % 4)
 open(sys.argv[2], "w").write("".join("%08x\n" % w for w in struct.unpack("<%dI" % (len(d) // 4), d)))
 EOF
 python3 -I tools/nax-sim-init.py "$NETLIST" "$V/Ram_1w_1rs_Generic.v" "$V/Ram_1w_1ra_Generic.v" "$OUT/nax-sim.v"
-iverilog -g2012 -DNAX="$(basename "$NETLIST" .v)" -s tb_nax_dma -o "$OUT/tb.vvp" \
+iverilog -g2012 -DNAX="$(basename "$NETLIST" .v)" ${L2:+-DL2} -DSLOTS="${SLOTS:-4}" -s tb_nax_dma -o "$OUT/tb.vvp" \
     tb/tb_nax_dma.v "$OUT/nax-sim.v"
 vvp -n "$OUT/tb.vvp" "+rom=$OUT/naxdma.hex" | grep -v "Not enough words" | tee "$OUT/log.txt"
 grep -q '^PASS' "$OUT/log.txt" && ! grep -q '^FAIL' "$OUT/log.txt"

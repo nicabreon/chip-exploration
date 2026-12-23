@@ -8,7 +8,8 @@
 #   JTAGBone;
 # - the walker that owns its table (S2, rtl/board/kv_litedram.v): registers at
 #   0x13001000, eight more native ports (reads and writes), its lists on the
-#   same DMA port; --kv-contexts 8 or 16, 0 leaves it out;
+#   same DMA port; --kv-contexts 8, 16 or 32, 0 leaves it out; --kv-lines 4 or 8
+#   lines of the list of operations in flight;
 # - the 8 LEDs as a bar of DRAM reads in flight (walker + CPU), counted at the
 #   DRAM controller's ports;
 # - JTAGBone: the PC as a bus master over the programming cable. Rocket keeps
@@ -31,13 +32,37 @@ from litex.soc.interconnect import axi, wishbone
 
 from litex.soc.cores.cpu.naxriscv import NaxRiscv
 
+from litedram.modules import MT41K256M16, _SpeedgradeTimings
+
 from litex_boards.platforms import digilent_nexys_video
+from litex_boards.targets import digilent_nexys_video as target
 from litex_boards.targets.digilent_nexys_video import BaseSoC
 
 RTL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rtl")
 WALKER_BASE = 0x13000000
 KV_BASE = 0x13001000
 DRAM_BASE = 0x80000000
+
+
+def right_refresh():
+    """260 ns after a refresh, as a 4 Gb chip needs. LiteDRAM gives 208 clocks of the DRAM,
+    the same at 800 MHz, but 1,040 ns at the 200 MHz of this board: 13% of all time."""
+    class Module(MT41K256M16):
+        speedgrade_timings = {"default": _SpeedgradeTimings(
+            tRP=13.75, tRCD=13.75, tWR=13.75, tRFC=(None, 260), tFAW=(None, 40), tRAS=35)}
+    old, new = [m(50e6, "1:4").timing_settings for m in (MT41K256M16, Module)]
+    assert old.tRFC == 52 and new.tRFC == 14, (old.tRFC, new.tRFC)
+    assert all(getattr(old, k) == getattr(new, k) for k in ("tRP", "tRCD", "tWR", "tREFI", "tWTR", "tFAW", "tCCD", "tRRD", "tRC", "tRAS"))
+    Module.__name__ = MT41K256M16.__name__
+    target.MT41K256M16 = Module
+
+
+def dma_masters():
+    """LiteX's bridge, S1, S2, and S2 again for the lines 4 to 7 of its list (reads only).
+
+    A master has 2 id bits; the arbiter puts its number in the other two."""
+    masters = [axi.AXIInterface(data_width=64, address_width=32, id_width=2) for _ in range(3)]
+    return masters + [axi.AXIInterface(data_width=64, address_width=32, id_width=2, mode="r")]
 
 
 def nax_address_map():
@@ -60,17 +85,17 @@ def share_dma_port_nax(cpu):
             cpu.cpu_params[name] = getattr(getattr(port, ch), field[len(ch):])
             moved += 1
     assert moved == 37, moved
-    lite, walk, kv = [axi.AXIInterface(data_width=64, address_width=32, id_width=2) for _ in range(3)]
+    lite, walk, kv, kv_more = dma_masters()
     for ch in ("aw", "w", "ar"):
         cpu.comb += getattr(cpu.dma_bus, ch).connect(getattr(lite, ch))
     for ch in ("b", "r"):
         cpu.comb += getattr(lite, ch).connect(getattr(cpu.dma_bus, ch))
-    cpu.submodules += axi.AXIArbiter([lite, walk, kv], port, interleave=True)
-    return walk, kv
+    cpu.submodules += axi.AXIArbiter([lite, walk, kv, kv_more], port, interleave=True)
+    return walk, kv, kv_more
 
 
 def share_dma_port(cpu):
-    """Put two more AXI masters beside LiteX's Wishbone bridge on Rocket's DMA port."""
+    """Put more AXI masters beside LiteX's Wishbone bridge on Rocket's DMA port."""
     port = axi.AXIInterface(data_width=64, address_width=32, id_width=4)
     prefix = "l2_frontend_bus_axi4_0_"
     moved = 0
@@ -80,17 +105,16 @@ def share_dma_port(cpu):
             cpu.cpu_params[name] = getattr(getattr(port, channel), field.replace("bits_", ""))
             moved += 1
     assert moved == 37, moved
-    # the masters have 2 id bits; the arbiter puts the master in the other two
-    lite, walk, kv = [axi.AXIInterface(data_width=64, address_width=32, id_width=2) for _ in range(3)]
+    lite, walk, kv, kv_more = dma_masters()
     for ch in ("aw", "w", "ar"):
         cpu.comb += getattr(cpu.l2fb_axi, ch).connect(getattr(lite, ch), omit={"id"})
     for ch in ("b", "r"):
         cpu.comb += getattr(lite, ch).connect(getattr(cpu.l2fb_axi, ch), omit={"id"})
-    cpu.submodules += axi.AXIArbiter([lite, walk, kv], port, interleave=True)
-    return walk, kv
+    cpu.submodules += axi.AXIArbiter([lite, walk, kv, kv_more], port, interleave=True)
+    return walk, kv, kv_more
 
 
-def add_walker(soc, kv_contexts):
+def add_walker(soc, kv_contexts, kv_lines):
     masters = soc.sdram.crossbar.masters
     assert len(masters) == 1, "expected the CPU's DRAM port only"
     cpu = masters[0]
@@ -109,10 +133,10 @@ def add_walker(soc, kv_contexts):
     bus = wishbone.Interface(data_width=32, adr_width=30, addressing="word")
     soc.bus.add_slave("walker", bus, region=SoCRegion(origin=WALKER_BASE, size=0x1000, cached=False))
     nax = soc.cpu.name == "naxriscv"
-    dma, kv_dma = share_dma_port_nax(soc.cpu) if nax else share_dma_port(soc.cpu)
-    for ch in (dma.ar, dma.aw, kv_dma.ar, kv_dma.aw):      # beats of 8 bytes; writes 8 beats
+    dma, kv_dma, kv_more = share_dma_port_nax(soc.cpu) if nax else share_dma_port(soc.cpu)
+    for ch in (dma.ar, dma.aw, kv_dma.ar, kv_dma.aw, kv_more.ar):      # beats of 8 bytes; writes 8 beats
         soc.comb += [ch.size.eq(3), ch.burst.eq(axi.BURST_INCR)]
-    soc.comb += [dma.aw.len.eq(7), kv_dma.aw.len.eq(7), kv_dma.ar.len.eq(7)]
+    soc.comb += [dma.aw.len.eq(7), kv_dma.aw.len.eq(7), kv_dma.ar.len.eq(7), kv_more.ar.len.eq(7)]
     ar_id = Signal(3)                      # one a line: LiteX takes the name from it
     kv_in_flight = Signal(6)
     soc.comb += dma.ar.id.eq(ar_id)        # 0 to 3 only
@@ -178,21 +202,43 @@ def add_walker(soc, kv_contexts):
     soc.platform.add_source(os.path.abspath(os.path.join(RTL, "board", "walk_clean.v")))
     soc.platform.add_source(os.path.abspath(os.path.join(RTL, "board", "walker_litedram.v")))
     if kv_contexts:
-        add_kv(soc, kv_dma, kv_in_flight, kv_contexts, aw, bank_lsb)
+        add_kv(soc, kv_dma, kv_more, kv_in_flight, kv_contexts, kv_lines, aw, bank_lsb)
 
 
-def add_kv(soc, dma, in_flight, contexts, aw, bank_lsb):
+def add_kv(soc, dma, more, in_flight, contexts, lines, aw, bank_lsb):
     """The walker that owns its table (S2) beside S1."""
     ports = [soc.sdram.crossbar.get_port(mode="both") for _ in range(8)]
     bus = wishbone.Interface(data_width=32, adr_width=30, addressing="word")
     soc.bus.add_slave("kv", bus, region=SoCRegion(origin=KV_BASE, size=0x1000, cached=False))
     soc.comb += dma.aw.id.eq(0)
+    # lines 0 to 3 as one master, 4 to 7 as the other
+    idw = log2_int(lines)
+    ar_valid = Signal()                    # one a line: LiteX takes the names from here
+    ar_ready = Signal()
+    ar_addr = Signal(32)
+    ar_id = Signal(idw)
+    r_valid = Signal()
+    r_ready = Signal()
+    r_data = Signal(64)
+    r_id = Signal(idw)
+    high = ar_id[2] if lines == 8 else Constant(0, 1)
+    soc.comb += [
+        dma.ar.valid.eq(ar_valid & ~high), more.ar.valid.eq(ar_valid & high),
+        ar_ready.eq(Mux(high, more.ar.ready, dma.ar.ready)),
+        dma.ar.addr.eq(ar_addr), more.ar.addr.eq(ar_addr),
+        dma.ar.id.eq(ar_id[:2]), more.ar.id.eq(ar_id[:2]),
+        # the port gives one beat a cycle, so never to both
+        r_valid.eq(dma.r.valid | more.r.valid), dma.r.ready.eq(r_ready), more.r.ready.eq(r_ready),
+        r_data.eq(Mux(more.r.valid, more.r.data, dma.r.data)),
+        r_id.eq(Cat(Mux(more.r.valid, more.r.id, dma.r.id), more.r.valid)),
+    ]
     soc.specials += Instance("kv_litedram",
         name          = "kv_litedram",
         p_AW          = aw,
         p_BANK_LSB    = bank_lsb,
         p_C           = contexts,
         p_CW          = log2_int(contexts),
+        p_NLW         = idw,
         i_clk         = ClockSignal("sys"),
         i_rst         = ResetSignal("sys"),
         i_wb_adr      = bus.adr,
@@ -214,14 +260,14 @@ def add_kv(soc, dma, in_flight, contexts, aw, bank_lsb):
         o_rdata_ready = Cat(*[p.rdata.ready for p in ports]),
         i_rdata_data  = ports[0].rdata.data,   # the same for all ports
         o_in_flight   = in_flight,
-        o_ar_valid    = dma.ar.valid,
-        i_ar_ready    = dma.ar.ready,
-        o_ar_addr     = dma.ar.addr,
-        o_ar_id       = dma.ar.id,
-        i_r_valid     = dma.r.valid,
-        o_r_ready     = dma.r.ready,
-        i_r_data      = dma.r.data,
-        i_r_id        = dma.r.id,
+        o_ar_valid    = ar_valid,
+        i_ar_ready    = ar_ready,
+        o_ar_addr     = ar_addr,
+        o_ar_id       = ar_id,
+        i_r_valid     = r_valid,
+        o_r_ready     = r_ready,
+        i_r_data      = r_data,
+        i_r_id        = r_id,
         o_aw_valid    = dma.aw.valid,
         i_aw_ready    = dma.aw.ready,
         o_aw_addr     = dma.aw.addr,
@@ -256,8 +302,10 @@ def main():
     parser = LiteXArgumentParser(platform=digilent_nexys_video.Platform, description=__doc__)
     parser.add_target_argument("--sys-clk-freq", default=50e6, type=float, help="System clock frequency.")
     parser.add_target_argument("--with-sdcard", action="store_true", help="Enable SDCard support.")
-    parser.add_target_argument("--kv-contexts", default=8, type=int, help="Operations S2 walks at once (8 or 16; 0: no S2).")
+    parser.add_target_argument("--kv-contexts", default=8, type=int, help="Operations S2 walks at once (8, 16 or 32; 0: no S2).")
+    parser.add_target_argument("--kv-lines", default=4, type=int, help="Lines of its list in flight (4 or 8).")
     nax_address_map()
+    right_refresh()
     args = parser.parse_args()
     soc = BaseSoC(toolchain=args.toolchain, sys_clk_freq=args.sys_clk_freq,
                   with_led_chaser=False, **parser.soc_argdict)
@@ -268,7 +316,7 @@ def main():
         soc.csr.add(name, n=n)
     if args.with_sdcard:
         soc.add_sdcard()
-    add_walker(soc, args.kv_contexts)
+    add_walker(soc, args.kv_contexts, args.kv_lines)
     add_jtagbone(soc)
     builder = Builder(soc, **parser.builder_argdict)
     if args.build:

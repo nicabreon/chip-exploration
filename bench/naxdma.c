@@ -2,13 +2,14 @@
 // Program of tb/tb_nax_dma.v (bare metal, from address 0): writes to lines
 // that it keeps in its cache, lets the testbench's DMA master read or write
 // them, and checks what it sees afterwards.
+// Only the first core runs it.
 #include <stdint.h>
 #define N 64
 #define IO(a) (*(volatile uint32_t *)(uintptr_t)(0x12000000u + (a)))
 #define TABLE ((volatile uint64_t *)0x80010000ul)
 #define COLD ((volatile uint64_t *)0x80040000ul)
 
-__asm__(".section .start,\"ax\"\n.globl _start\n_start: li sp, 0x80008000\n call main\n1: j 1b\n.text\n");
+__asm__(".section .start,\"ax\"\n.globl _start\n_start: csrr t0, mhartid\n2: bnez t0, 2b\n li sp, 0x80008000\n call main\n1: j 1b\n.text\n");
 
 static void dma(uint32_t cmd, uint32_t n) {
     __asm__ volatile("fence rw,rw");

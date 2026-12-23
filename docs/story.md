@@ -151,7 +151,7 @@ The walker is the strongest candidate so far, but **not yet the answer**. Still 
   cache of its own. It also showed that the walker need not run at the CPU's clock, only
   keep up with DRAM: 0.5 GHz is enough (`docs/structured-memory.md`, step 9). It runs on
   the board now, without that cache: on tables of 34 and 272 MiB it is 12–20× faster than
-  the best software on one core and 5.4–6.8× faster than on two, with up to half the
+  the best software on one core and 5.6–8.1× faster than on two, with up to half the
   operations writes (`docs/walker-board.md`). It still loses the memory of most deleted
   entries.
 - **The walker is only one part.** It lowers the cost on the memory side. The cost of

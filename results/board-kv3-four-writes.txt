@@ -1,0 +1,451 @@
+# An attempt that was dropped (docs/walker-board.md, "Writing four lines of results at
+# once"): as board-kv3.txt, but S2 has up to four lines of results on their way to the
+# CPU's DMA port, not one, 2026-12-23. All checksums are right; it is slower.
+# ==== 2 core(s), 2^20 keys ====
+SL 1048576 plain 262144 354913880
+SL 1048576 pf4 262144 407611380
+SL 1048576 amac8 262144 603162620
+SL 1048576 amac16 262144 682197120
+SH 1048576 38178700
+SC 1048576 KiB 8192: wrong 0 of 12800, 0 the old value, 37730938 ns a handover
+SE 1048576 59266380
+SL 1048576 kv 524288 191168900
+SL 1048576 kvpf 524288 212307160
+SK 1048576 forgotten 153926 refused 0
+SL 1048576 plain 262144 483383000
+SL 1048576 pf4 262144 366446460
+SL 1048576 amac8 262144 547669900
+SL 1048576 amac16 262144 623217080
+SH 1048576 37764160
+SC 1048576 KiB 8192: wrong 0 of 12800, 0 the old value, 37711521 ns a handover
+SE 1048576 59440240
+SL 1048576 kv 524288 200009680
+SL 1048576 kvpf 524288 204572880
+SK 1048576 forgotten 153927 refused 0
+SW m0 uniform 1048576 524288 524288 35651584 0 26912de5
+SN plain 821459920 821078460
+SN pf4 824657860 824509780
+SN amac8 1324321160 1323720700
+SN amac16 1312117760 1312147620
+SN kv 138648320 134474880
+SN kvpf 148834920 152216280
+SW m0 skewed 1048576 524288 524288 35651584 0 3cf31a0e
+SN plain 963394540 962093400
+SN pf4 923845620 923908640
+SN amac8 1420780600 1417619240
+SN amac16 1406738040 1403976360
+SN kv 155681800 150807860
+SN kvpf 166776420 169894840
+SW m1 uniform 1048576 524288 524288 35651584 0 e6dbc54e
+SN plain 853983820 841661720
+SN pf4 844184160 849969540
+SN amac8 1359605000 1356972480
+SN amac16 1383418600 1382259500
+SN kv 147206320 142511400
+SN kvpf 157677720 161296660
+SW m1 skewed 1048576 524288 524288 35651584 0 8505a31e
+SN plain 887987800 827638020
+SN pf4 823647260 864959120
+SN amac8 1282860240 1283059560
+SN amac16 1325733360 1325232280
+SN kv 150595220 144517400
+SN kvpf 158137220 164139120
+SW m2 uniform 1048576 524288 524288 35651584 0 95bb82f0
+SN plain 999268920 952997580
+SN pf4 928211100 949607340
+SN amac8 1416045980 1414182800
+SN amac16 1448195020 1446265620
+SN kv 173493960 168548280
+SN kvpf 182073480 187949720
+SW m2 skewed 1048576 524288 524288 35651584 0 66603fba
+SN plain 859595600 783291460
+SN pf4 806675820 860958180
+SN amac8 1248046580 1246760780
+SN amac16 1290792760 1288561860
+SN kv 170621580 163762900
+SN kvpf 177458900 182521100
+SZ 0 wrong, 115 s
+# ==== 1 core(s), 2^20 keys ====
+SL 1048576 plain 262144 631728240
+SL 1048576 pf4 262144 720414640
+SL 1048576 amac8 262144 1121731200
+SL 1048576 amac16 262144 1221769200
+SH 1048576 38704200
+SC 1048576 KiB 8192: wrong 0 of 12800, 0 the old value, 38613195 ns a handover
+SE 1048576 60638380
+SL 1048576 kv 524288 221897380
+SL 1048576 kvpf 524288 252606620
+SK 1048576 forgotten 80521 refused 0
+SL 1048576 plain 262144 784386300
+SL 1048576 pf4 262144 676119200
+SL 1048576 amac8 262144 1065193660
+SL 1048576 amac16 262144 1165548560
+SH 1048576 38656340
+SC 1048576 KiB 8192: wrong 0 of 12800, 0 the old value, 38667042 ns a handover
+SE 1048576 61019000
+SL 1048576 kv 524288 228186120
+SL 1048576 kvpf 524288 251193080
+SK 1048576 forgotten 80521 refused 0
+SW m0 uniform 1048576 524288 262144 35651584 0 ffc8bb41
+SN plain 784716600 783808100
+SN pf4 782121000 782348020
+SN amac8 1309191700 1308098840
+SN amac16 1284941620 1285019720
+SN kv 83402840 80004000
+SN kvpf 94707000 98131500
+SN walk 60876780 60259560
+SW m0 skewed 1048576 524288 262144 35651584 0 d2a26693
+SN plain 935382880 938281940
+SN pf4 894660880 896836720
+SN amac8 1409944060 1410462040
+SN amac16 1394186720 1393339120
+SN kv 92073700 89898940
+SN kvpf 101281380 105811180
+SN walk 75439720 75392840
+SW m1 uniform 1048576 524288 262144 35651584 0 c593cdef
+SN plain 812873000 801614140
+SN pf4 795992640 801705780
+SN amac8 1333417400 1331622340
+SN amac16 1355127540 1360574380
+SN kv 87703300 83415880
+SN kvpf 97504020 101616000
+SW m1 skewed 1048576 524288 262144 35651584 0 ff45bf22
+SN plain 888783760 825535960
+SN pf4 809998260 849324820
+SN amac8 1286778940 1286226460
+SN amac16 1328491180 1327635820
+SN kv 90710940 84046360
+SN kvpf 100124160 106715700
+SW m2 uniform 1048576 524288 262144 35651584 0 a91b03a1
+SN plain 947598300 899666140
+SN pf4 863660920 887148080
+SN amac8 1382947940 1383731840
+SN amac16 1417791300 1417196640
+SN kv 102337940 99463800
+SN kvpf 111027060 115656360
+SW m2 skewed 1048576 524288 262144 35651584 0 28b0af87
+SN plain 874075860 798877980
+SN pf4 806768420 855595680
+SN amac8 1269016620 1266569080
+SN amac16 1316338700 1313741060
+SN kv 103611620 95917500
+SN kvpf 110395380 114935220
+SZ 0 wrong, 99 s
+# ==== 2 core(s), 2^23 keys ====
+SL 8388608 plain 2097152 3387924420
+SL 8388608 pf4 2097152 3470902920
+SL 8388608 amac8 2097152 4745363120
+SL 8388608 amac16 2097152 4955867440
+SH 8388608 37611940
+SC 8388608 KiB 8192: wrong 0 of 12800, 0 the old value, 37731129 ns a handover
+SE 8388608 206697260
+SL 8388608 kv 4194304 1546890240
+SL 8388608 kvpf 4194304 1666220180
+SK 8388608 forgotten 188713 refused 0
+SL 8388608 plain 2097152 3517299220
+SL 8388608 pf4 2097152 3446993560
+SL 8388608 amac8 2097152 4703949860
+SL 8388608 amac16 2097152 4902582780
+SH 8388608 37869360
+SC 8388608 KiB 8192: wrong 0 of 12800, 0 the old value, 37757657 ns a handover
+SE 8388608 207240520
+SL 8388608 kv 4194304 1553157040
+SL 8388608 kvpf 4194304 1654327160
+SK 8388608 forgotten 188712 refused 0
+SW m0 uniform 8388608 4194304 524288 285212672 0 3cc33208
+SN plain 850406160 853452620
+SN pf4 872900640 875032980
+SN amac8 1398248260 1402333300
+SN amac16 1390261780 1392654880
+SN kv 138433020 134772000
+SN kvpf 148320280 150945060
+SW m0 skewed 8388608 4194304 524288 285212672 0 13ed0218
+SN plain 1097181580 1100271380
+SN pf4 1065311420 1068273600
+SN amac8 1603210560 1604815740
+SN amac16 1596109040 1600015700
+SN kv 157445120 154106700
+SN kvpf 169300880 171503220
+SW m1 uniform 8388608 4194304 524288 285212672 0 71c4fb6e
+SN plain 885490140 873856180
+SN pf4 891125960 898904960
+SN amac8 1435500680 1438178380
+SN amac16 1461470740 1465408360
+SN kv 148016700 144496060
+SN kvpf 159067780 162148200
+SW m1 skewed 8388608 4194304 524288 285212672 0 8f3b4a3b
+SN plain 1077332820 1019097880
+SN pf4 992160560 1035905900
+SN amac8 1504226480 1509091220
+SN amac16 1555326880 1558080960
+SN kv 158814560 151900980
+SN kvpf 166847660 171975760
+SW m2 uniform 8388608 4194304 524288 285212672 0 38cdd5db
+SN plain 1032941420 986345040
+SN pf4 964592840 991199620
+SN amac8 1487893780 1490878080
+SN amac16 1519465600 1522275000
+SN kv 173847720 168181660
+SN kvpf 183112040 187715140
+SW m2 skewed 8388608 4194304 524288 285212672 0 b5b6ef18
+SN plain 1104081120 1011966640
+SN pf4 986806740 1047385280
+SN amac8 1475749480 1475092500
+SN amac16 1528037080 1531263040
+SN kv 177943640 171920220
+SN kvpf 184349140 193110380
+SZ 0 wrong, 200 s
+# ==== 1 core(s), 2^23 keys ====
+SL 8388608 plain 2097152 5966019160
+SL 8388608 pf4 2097152 6149495120
+SL 8388608 amac8 2097152 9214254680
+SL 8388608 amac16 2097152 9628258780
+SH 8388608 39234020
+SC 8388608 KiB 8192: wrong 0 of 12800, 0 the old value, 38620207 ns a handover
+SE 8388608 210466300
+SL 8388608 kv 4194304 1785736260
+SL 8388608 kvpf 4194304 2031223140
+SK 8388608 forgotten 95756 refused 0
+SL 8388608 plain 2097152 6134662460
+SL 8388608 pf4 2097152 6111175240
+SL 8388608 amac8 2097152 9157549360
+SL 8388608 amac16 2097152 9543269300
+SH 8388608 38763860
+SC 8388608 KiB 8192: wrong 0 of 12800, 0 the old value, 38612484 ns a handover
+SE 8388608 211100440
+SL 8388608 kv 4194304 1792567100
+SL 8388608 kvpf 4194304 2016997000
+SK 8388608 forgotten 95756 refused 0
+SW m0 uniform 8388608 4194304 262144 285212672 0 cfd57250
+SN plain 873492340 870008580
+SN pf4 889661560 888450380
+SN amac8 1467237500 1467853540
+SN amac16 1447674300 1447518140
+SN kv 84186100 80656040
+SN kvpf 94874660 97024180
+SN walk 60211480 60221880
+SW m0 skewed 8388608 4194304 262144 285212672 0 394c8094
+SN plain 1123798380 1125494080
+SN pf4 1076575800 1076836240
+SN amac8 1667621400 1666086440
+SN amac16 1650596500 1649600840
+SN kv 91865940 87903100
+SN kvpf 102530080 105553520
+SN walk 75615600 75460660
+SW m1 uniform 8388608 4194304 262144 285212672 0 b992de6a
+SN plain 900948300 885386000
+SN pf4 900011740 904337320
+SN amac8 1493355960 1492859660
+SN amac16 1517265380 1516059300
+SN kv 87911920 83429640
+SN kvpf 98301480 103169040
+SW m1 skewed 8388608 4194304 262144 285212672 0 17e2abd9
+SN plain 1124178820 1066897340
+SN pf4 1022883080 1061640540
+SN amac8 1594917640 1595378640
+SN amac16 1642655180 1644228600
+SN kv 94258140 87494460
+SN kvpf 103664720 108262420
+SW m2 uniform 8388608 4194304 262144 285212672 0 226f6e20
+SN plain 1045992520 993223580
+SN pf4 957159200 980951400
+SN amac8 1530926600 1531601880
+SN amac16 1565344520 1564732220
+SN kv 101285440 96430960
+SN kvpf 112723540 115480800
+SW m2 skewed 8388608 4194304 262144 285212672 0 948f9446
+SN plain 1160359540 1059879940
+SN pf4 1005730860 1063290460
+SN amac8 1545408420 1543634740
+SN amac16 1602306920 1603297740
+SN kv 104733380 102187880
+SN kvpf 115551580 118449420
+SZ 0 wrong, 196 s
+# ==== 1 core(s), 2^18 keys ====
+SL 262144 plain 65536 90710540
+SL 262144 pf4 65536 171035520
+SL 262144 amac8 65536 301527940
+SL 262144 amac16 65536 360784400
+SH 262144 39313660
+SC 262144 KiB 8192: wrong 0 of 12800, 0 the old value, 38564797 ns a handover
+SE 262144 44336100
+SL 262144 kv 131072 56931860
+SL 262144 kvpf 131072 66236780
+SK 262144 forgotten 64370 refused 0
+SL 262144 plain 65536 244588140
+SL 262144 pf4 65536 115754560
+SL 262144 amac8 65536 243911480
+SL 262144 amac16 65536 312112540
+SH 262144 39616560
+SC 262144 KiB 8192: wrong 0 of 12800, 0 the old value, 38623850 ns a handover
+SE 262144 45488700
+SL 262144 kv 131072 57646720
+SL 262144 kvpf 131072 59445920
+SK 262144 forgotten 64372 refused 0
+SW m0 uniform 262144 131072 262144 8912896 0 730070cd
+SN plain 768234440 766397740
+SN pf4 772111420 769422860
+SN amac8 1283660460 1284783500
+SN amac16 1263419700 1266226300
+SN kv 83188000 80437340
+SN kvpf 93663520 97200560
+SN walk 60326820 60875740
+SW m0 skewed 262144 131072 262144 8912896 0 33078386
+SN plain 853202120 851917440
+SN pf4 817571160 817744200
+SN amac8 1327074760 1324048580
+SN amac16 1317138720 1312771460
+SN kv 90265580 85528360
+SN kvpf 99424380 102866280
+SN walk 74672900 74847540
+SW m1 uniform 262144 131072 262144 8912896 0 2b3ed7a7
+SN plain 794441700 781632360
+SN pf4 783990520 788143800
+SN amac8 1310663580 1308249840
+SN amac16 1335077880 1334573680
+SN kv 86872040 84192540
+SN kvpf 96935420 101505360
+SW m1 skewed 262144 131072 262144 8912896 0 ede0b319
+SN plain 763178080 704952180
+SN pf4 717614520 757801640
+SN amac8 1172069880 1171951780
+SN amac16 1220300740 1217983420
+SN kv 87271380 82362600
+SN kvpf 96313640 101626520
+SW m2 uniform 262144 131072 262144 8912896 0 31cebb69
+SN plain 919934280 877220740
+SN pf4 846775020 864860720
+SN amac8 1362045740 1354528160
+SN amac16 1392275300 1391705320
+SN kv 102607460 96766180
+SN kvpf 112246820 114032560
+SW m2 skewed 262144 131072 262144 8912896 0 391978e4
+SN plain 720270880 659753200
+SN pf4 701024020 744925780
+SN amac8 1143310060 1142271500
+SN amac16 1189727260 1188837460
+SN kv 97879480 92981100
+SN kvpf 105782420 112590460
+SZ 0 wrong, 86 s
+# ==== long test of S2 alone, 2 cores (kvstore -t 2 -d 8192 -s 15 20) ====
+SW m0 uniform 1048576 524288 524288 35651584 0 26912de5
+SW m0 skewed 1048576 524288 524288 35651584 0 3cf31a0e
+SW m1 uniform 1048576 524288 524288 35651584 0 e6dbc54e
+SW m1 skewed 1048576 524288 524288 35651584 0 8505a31e
+SW m2 uniform 1048576 524288 524288 35651584 0 95bb82f0
+SW m2 skewed 1048576 524288 524288 35651584 0 66603fba
+SZ 0 wrong, 151 s
+# ==== 2^18 keys, one core: when S2 is done and when the CPU has added up the results; one line(s) of results at once
+# idle: the CPU begins when S2 is done; as_kv: as kvstore's kv; capN: at most N results between two looks at
+# S2's counter; lagN: only results that are N behind it; looks: how often the CPU read the counter
+DG m0 idle    total  96.34 ms, S2 seen done  56.15 ms
+DG m0 as_kv   total  55.73 ms, S2 seen done  55.40 ms, looks 7228
+DG m0 cap256  total  68.65 ms, S2 seen done  58.18 ms, looks 1559
+DG m0 spin50  total  57.03 ms, S2 seen done  56.49 ms, looks 3498
+DG m0 lag64   total  56.08 ms, S2 seen done  56.06 ms, looks 2416
+DG m0 lag256  total  64.65 ms, S2 seen done  57.17 ms, looks 1126
+DG m0 lag1k   total  56.62 ms, S2 seen done  56.18 ms, looks 1646
+DG m0 lag4k   total  71.12 ms, S2 seen done  58.16 ms, looks 1212
+DG m0 lag16k  total  76.83 ms, S2 seen done  58.80 ms, looks 1452
+DG m1 idle    total 102.53 ms, S2 seen done  62.40 ms
+DG m1 as_kv   total  62.09 ms, S2 seen done  61.83 ms, looks 14292
+DG m1 cap256  total  62.83 ms, S2 seen done  62.53 ms, looks 7108
+DG m1 spin50  total  63.38 ms, S2 seen done  62.75 ms, looks 4528
+DG m1 lag64   total  63.15 ms, S2 seen done  62.69 ms, looks 3145
+DG m1 lag256  total  65.29 ms, S2 seen done  63.29 ms, looks 1397
+DG m1 lag1k   total  63.14 ms, S2 seen done  62.64 ms, looks 2245
+DG m1 lag4k   total  64.01 ms, S2 seen done  62.82 ms, looks 1335
+DG m1 lag16k  total  83.63 ms, S2 seen done  65.73 ms, looks 1566
+DG m2 idle    total  99.73 ms, S2 seen done  59.73 ms
+DG m2 as_kv   total  59.83 ms, S2 seen done  59.79 ms, looks 3041
+DG m2 cap256  total  65.44 ms, S2 seen done  60.35 ms, looks 1090
+DG m2 spin50  total  78.84 ms, S2 seen done  63.48 ms, looks 1165
+DG m2 lag64   total  66.53 ms, S2 seen done  60.99 ms, looks 1078
+DG m2 lag256  total  78.02 ms, S2 seen done  62.16 ms, looks 1035
+DG m2 lag1k   total  60.16 ms, S2 seen done  59.85 ms, looks 1653
+DG m2 lag4k   total  79.77 ms, S2 seen done  62.16 ms, looks 1101
+DG m2 lag16k  total  81.13 ms, S2 seen done  62.37 ms, looks 1443
+DG m3 idle    total  99.11 ms, S2 seen done  58.81 ms
+DG m3 as_kv   total  59.29 ms, S2 seen done  59.22 ms, looks 3197
+DG m3 cap256  total  79.07 ms, S2 seen done  61.27 ms, looks 1080
+DG m3 spin50  total  67.14 ms, S2 seen done  60.02 ms, looks 1035
+DG m3 lag64   total  58.46 ms, S2 seen done  58.43 ms, looks 1807
+DG m3 lag256  total  74.96 ms, S2 seen done  60.51 ms, looks 1032
+DG m3 lag1k   total  70.94 ms, S2 seen done  60.51 ms, looks 1064
+DG m3 lag4k   total  77.33 ms, S2 seen done  60.79 ms, looks 1167
+DG m3 lag16k  total  80.95 ms, S2 seen done  61.17 ms, looks 1417
+DG m4 idle    total 113.42 ms, S2 seen done  73.00 ms
+DG m4 as_kv   total  72.75 ms, S2 seen done  72.72 ms, looks 24711
+DG m4 cap256  total  73.21 ms, S2 seen done  72.80 ms, looks 14738
+DG m4 spin50  total  73.95 ms, S2 seen done  73.60 ms, looks 4435
+DG m4 lag64   total  73.54 ms, S2 seen done  73.32 ms, looks 3695
+DG m4 lag256  total  72.98 ms, S2 seen done  72.89 ms, looks 2233
+DG m4 lag1k   total  73.15 ms, S2 seen done  72.84 ms, looks 3049
+DG m4 lag4k   total  74.15 ms, S2 seen done  73.10 ms, looks 2009
+DG m4 lag16k  total  94.79 ms, S2 seen done  76.44 ms, looks 1618
+DG m5 idle    total 109.47 ms, S2 seen done  69.21 ms
+DG m5 as_kv   total  69.45 ms, S2 seen done  69.40 ms, looks 16080
+DG m5 cap256  total  69.57 ms, S2 seen done  69.23 ms, looks 5468
+DG m5 spin50  total  69.51 ms, S2 seen done  69.48 ms, looks 3893
+DG m5 lag64   total  69.62 ms, S2 seen done  69.54 ms, looks 2673
+DG m5 lag256  total  86.51 ms, S2 seen done  72.20 ms, looks 1086
+DG m5 lag1k   total  69.58 ms, S2 seen done  69.37 ms, looks 2288
+DG m5 lag4k   total  79.53 ms, S2 seen done  71.21 ms, looks 1343
+DG m5 lag16k  total  91.74 ms, S2 seen done  72.36 ms, looks 1636
+# ==== 2^18 keys, one core: when S2 is done and when the CPU has added up the results; four line(s) of results at once
+# idle: the CPU begins when S2 is done; as_kv: as kvstore's kv; capN: at most N results between two looks at
+# S2's counter; lagN: only results that are N behind it; looks: how often the CPU read the counter
+DG m0 idle    total  93.81 ms, S2 seen done  53.09 ms
+DG m0 as_kv   total  80.51 ms, S2 seen done  71.83 ms, looks 25
+DG m0 cap256  total  85.59 ms, S2 seen done  53.58 ms, looks 1033
+DG m0 spin50  total  80.34 ms, S2 seen done  53.33 ms, looks 1027
+DG m0 lag64   total  81.16 ms, S2 seen done  53.37 ms, looks 1025
+DG m0 lag256  total  84.38 ms, S2 seen done  53.26 ms, looks 1031
+DG m0 lag1k   total  82.67 ms, S2 seen done  54.11 ms, looks 1054
+DG m0 lag4k   total  89.14 ms, S2 seen done  53.66 ms, looks 1147
+DG m0 lag16k  total  86.70 ms, S2 seen done  53.69 ms, looks 1305
+DG m1 idle    total 100.75 ms, S2 seen done  60.44 ms
+DG m1 as_kv   total  86.43 ms, S2 seen done  63.81 ms, looks 31
+DG m1 cap256  total  91.50 ms, S2 seen done  61.55 ms, looks 1036
+DG m1 spin50  total  85.46 ms, S2 seen done  61.25 ms, looks 1133
+DG m1 lag64   total  90.48 ms, S2 seen done  62.05 ms, looks 1062
+DG m1 lag256  total  90.83 ms, S2 seen done  61.70 ms, looks 1030
+DG m1 lag1k   total  88.37 ms, S2 seen done  61.77 ms, looks 1072
+DG m1 lag4k   total  90.89 ms, S2 seen done  61.29 ms, looks 1173
+DG m1 lag16k  total  93.50 ms, S2 seen done  61.35 ms, looks 1508
+DG m2 idle    total  96.21 ms, S2 seen done  56.04 ms
+DG m2 as_kv   total  83.64 ms, S2 seen done  60.98 ms, looks 35
+DG m2 cap256  total  89.08 ms, S2 seen done  57.22 ms, looks 1033
+DG m2 spin50  total  84.23 ms, S2 seen done  57.10 ms, looks 1032
+DG m2 lag64   total  85.01 ms, S2 seen done  57.66 ms, looks 1029
+DG m2 lag256  total  87.79 ms, S2 seen done  57.11 ms, looks 1031
+DG m2 lag1k   total  83.22 ms, S2 seen done  56.97 ms, looks 1061
+DG m2 lag4k   total  88.57 ms, S2 seen done  56.96 ms, looks 1162
+DG m2 lag16k  total  89.72 ms, S2 seen done  57.04 ms, looks 1466
+DG m3 idle    total  95.40 ms, S2 seen done  55.09 ms
+DG m3 as_kv   total  80.89 ms, S2 seen done  76.76 ms, looks 42
+DG m3 cap256  total  85.61 ms, S2 seen done  55.76 ms, looks 1044
+DG m3 spin50  total  82.15 ms, S2 seen done  55.67 ms, looks 1030
+DG m3 lag64   total  85.00 ms, S2 seen done  55.99 ms, looks 1027
+DG m3 lag256  total  87.59 ms, S2 seen done  55.86 ms, looks 1031
+DG m3 lag1k   total  81.94 ms, S2 seen done  55.69 ms, looks 1057
+DG m3 lag4k   total  87.42 ms, S2 seen done  55.67 ms, looks 1157
+DG m3 lag16k  total  89.29 ms, S2 seen done  55.83 ms, looks 1546
+DG m4 idle    total 109.17 ms, S2 seen done  68.86 ms
+DG m4 as_kv   total  96.64 ms, S2 seen done  79.59 ms, looks 41
+DG m4 cap256  total 100.78 ms, S2 seen done  68.95 ms, looks 1041
+DG m4 spin50  total 101.95 ms, S2 seen done  69.84 ms, looks 1040
+DG m4 lag64   total  97.62 ms, S2 seen done  69.03 ms, looks 1030
+DG m4 lag256  total 100.78 ms, S2 seen done  68.86 ms, looks 1034
+DG m4 lag1k   total  97.14 ms, S2 seen done  68.85 ms, looks 1067
+DG m4 lag4k   total 102.10 ms, S2 seen done  68.91 ms, looks 1198
+DG m4 lag16k  total 102.63 ms, S2 seen done  68.93 ms, looks 1536
+DG m5 idle    total 105.38 ms, S2 seen done  64.92 ms
+DG m5 as_kv   total  92.92 ms, S2 seen done  65.81 ms, looks 47
+DG m5 cap256  total  97.73 ms, S2 seen done  66.15 ms, looks 1044
+DG m5 spin50  total  94.10 ms, S2 seen done  65.73 ms, looks 1028
+DG m5 lag64   total  94.71 ms, S2 seen done  66.40 ms, looks 1028
+DG m5 lag256  total  97.35 ms, S2 seen done  65.76 ms, looks 1034
+DG m5 lag1k   total  93.45 ms, S2 seen done  65.91 ms, looks 1067
+DG m5 lag4k   total  97.01 ms, S2 seen done  65.77 ms, looks 1190
+DG m5 lag16k  total  99.56 ms, S2 seen done  65.81 ms, looks 1508

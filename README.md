@@ -43,7 +43,7 @@ writes too (step 9) no longer loses when the table changes. In simulation, with 
 the operations writes, it is 2.2× faster than the best software beside a 4 GHz core,
 4.3× with that cache, with the walker itself at only 0.5 GHz. On the board, at 50 MHz
 and without that cache, it is 12–20× faster than one core on tables of 34 and 272 MiB with
-0 to 50% writes, and 5.4–6.8× faster than two out-of-order cores with a shared 512 KiB L2.
+0 to 50% writes, and 5.6–8.1× faster than two out-of-order cores with a shared 512 KiB L2.
 It does not yet reuse the memory of most deleted entries.
 
 ## Where to read on
