@@ -69,9 +69,10 @@ Single queries differ widely (one thread, 5 GB and 10 GB):
   then add to its sum". With one, the limit would be 1.22–1.45×.
 - **The share grows with the data** (12.9% to 15.7% from 5 to 10 GB), because more of the
   tables fall outside the caches. Larger sizes do not fit this PC's memory.
-- Together with Valkey: **a unit that only searches is a small part of two mature
-  programs.** What they have in common beyond the search is that the CPU then waits for the
-  record found. In Valkey, bringing it into the cache as well raised the limits to 1.5–1.7×.
+- Together with Valkey: **searching a table is a small part of two mature programs.**
+- **Also bringing the row found into the CPU's cache would help little here.** Comparing
+  the key and copying the columns take 31% of the pure joins, but only 4% of TPC-H (one
+  thread). In Valkey the same idea raised the limits to 1.5–1.7×.
 
 ## How far to trust it
 
