@@ -1,0 +1,164 @@
+DuckDB 2.0.1 (official Linux program) on the PC, 2026-12-23: Intel Core Ultra 7 255H, WSL2, 6.18.58.1-microsoft-standard-WSL2
+
+=== tools/duckdb-sample.py joins 1
+threads 1         ms kernel |   hash  probe  match  chain insert | S2 part    3x |   sure    3x limit +group |  group gather  build  bloom   rest
+one row each    2040     1% |   2.2%  47.9%  21.4%   0.7%   9.1% |   81.3% 2.18x |  59.9% 1.67x 2.50x  2.50x |   0.0%   8.7%   1.4%   1.1%   6.5%
+count only      2009     2% |   2.0%  48.4%  20.6%   0.7%   9.7% |   81.5% 2.19x |  60.9% 1.68x 2.56x  2.56x |   0.0%   8.3%   1.1%   1.1%   5.7%
+half found      1777     1% |   2.2%  42.8%  14.1%   0.3%  11.6% |   70.9% 1.90x |  56.8% 1.61x 2.32x  2.32x |   0.0%   4.2%   1.4%  14.6%   7.4%
+four columns    2681     2% |   1.2%  35.1%  18.7%   0.5%   7.1% |   62.7% 1.72x |  44.0% 1.41x 1.79x  1.79x |   0.0%  23.5%   1.6%   1.4%   8.6%
+all, by time    8506     2% |   1.8%  42.9%  18.8%   0.6%   9.2% |   73.3% 1.96x |  54.5% 1.57x 2.20x  2.20x |   0.0%  12.3%   1.4%   4.0%   7.1%
+
+the join's share, by sampling / by DuckDB's profiler
+  one row each 93/97%; count only 92/98%; half found 91/93%; four columns 89/94%
+
+the functions behind it (samples)
+  hash: VectorOperations::Hash(Vector const&, Vector&, unsigned long) 1648
+  probe: JoinHashTable::GetRowPointers(DataChunk&, TupleDataChunkState&, JoinHashTable::ProbeState& 38462
+  match: unsigned long TemplatedMatch<true, unsigned long, Equals>(Vector&, TupleDataVectorFormat c 16862; RowMatcher::Match(DataChunk&, vector<TupleDataVectorFormat, true, std::allocator<TupleData 13
+  chain: JoinHashTable::ScanStructure::NextInnerJoin(DataChunk&, DataChunk&, DataChunk&) 505; JoinHashTable::ScanStructure::Next(DataChunk&, DataChunk&, DataChunk&) 16; JoinHashTable::ScanStructure::AdvancePointers(SelectionVector const&, unsigned long) 1
+  insert: JoinHashTable::InsertHashes(Vector&, TupleDataChunkState&, JoinHashTable::InsertState&, bo 8209
+  group: 
+  gather: void TupleDataTemplatedGather<int>(TupleDataLayout const&, Vector&, unsigned long, Selecti 9241; void TupleDataTemplatedGather<unsigned long>(TupleDataLayout const&, Vector&, unsigned lon 1749; JoinHashTable::GatherRHS(Vector&, SelectionVector const&, unsigned long, DataChunk&, unsig 49
+  build: void PartitionedTupleData::BuildPartitionSel<true>(PartitionedTupleDataAppendState&, Selec 371; void TupleDataTemplatedScatter<unsigned long>(Vector const&, TupleDataVectorFormat const&, 318; void TupleDataTemplatedScatter<int>(Vector const&, TupleDataVectorFormat const&, Selection 227; TupleDataAllocator::InitializeChunkStateInternal(TupleDataPinState&, TupleDataChunkState&, 119; TupleDataAllocator::BuildFastPath(TupleDataSegment&, TupleDataPinState&, TupleDataChunkSta 56
+  bloom: BloomFilter::InsertHashes(Vector const&) 2002; JoinHashTable::Finalize(unsigned long, unsigned long, bool, optional_ptr<PrefixRangeFilter 1144; BloomFilterExecutor::ProbeBloomFilter(optional_ptr<SelectionVector const, true>, unsigned  444; BloomFilter::Seal(ClientContext&) 14; BloomFilterScalarFun::FilterPrune(FunctionStatisticsPruneInput const&) 4
+  rest: StandardVectorBuffer::GetData() 1114; void AggregateExecutor::ExecuteUnaryClustered<SumState<hugeint_t>, int, (anonymous namespa 1081; InitializeValidityMask(unsigned char* const*, unsigned long, unsigned long) 588; libc ? 476; CopyVectorBuffer(unsigned char*, unsigned char const*, SelectionVector const&, unsigned lo 300; void AggregateExecutor::ExecuteUnaryClustered<(anonymous namespace)::MinMaxState<unsigned  211; VectorCacheEntry::ResetFromCache(Vector&) 189; libc memset 132; void BitpackingScanPartial<int, int, unsigned int>(ColumnSegment&, ColumnScanState&, unsig 102; ApplyBitmaskAndGetSaltBuild(Vector&, Vector&, unsigned long const&) 102; Vector::Reference(Vector const&) 89; libc memmove 63
+
+=== tools/duckdb-sample.py joins 8
+threads 8         ms kernel |   hash  probe  match  chain insert | S2 part    3x |   sure    3x limit +group |  group gather  build  bloom   rest
+one row each     418     2% |   1.9%  43.0%  18.4%   0.6%  15.4% |   79.3% 2.12x |  60.9% 1.68x 2.56x  2.56x |   0.0%   7.7%   1.1%   2.5%   7.0%
+count only       402     2% |   1.9%  44.4%  18.9%   0.7%  17.1% |   83.0% 2.24x |  64.1% 1.75x 2.79x  2.79x |   0.0%   6.0%   1.0%   2.3%   5.4%
+half found       443     2% |   2.7%  41.8%  11.7%   0.2%  14.8% |   71.2% 1.90x |  59.5% 1.66x 2.47x  2.47x |   0.0%   3.6%   1.2%  14.9%   6.7%
+four columns     513     2% |   1.3%  32.6%  14.7%   0.5%  14.6% |   63.8% 1.74x |  49.1% 1.49x 1.96x  1.96x |   0.0%  21.0%   1.4%   2.9%   9.1%
+all, by time    1776     2% |   1.9%  40.0%  15.8%   0.5%  15.4% |   73.7% 1.96x |  57.9% 1.63x 2.37x  2.37x |   0.0%  10.1%   1.2%   5.7%   7.2%
+
+the functions behind it (samples)
+  hash: VectorOperations::Hash(Vector const&, Vector&, unsigned long) 2863
+  probe: JoinHashTable::GetRowPointers(DataChunk&, TupleDataChunkState&, JoinHashTable::ProbeState& 58858
+  match: unsigned long TemplatedMatch<true, unsigned long, Equals>(Vector&, TupleDataVectorFormat c 23255; RowMatcher::Match(DataChunk&, vector<TupleDataVectorFormat, true, std::allocator<TupleData 8
+  chain: JoinHashTable::ScanStructure::NextInnerJoin(DataChunk&, DataChunk&, DataChunk&) 689; JoinHashTable::ScanStructure::Next(DataChunk&, DataChunk&, DataChunk&) 34; JoinHashTable::ScanStructure::AdvancePointers(SelectionVector const&, unsigned long) 4; JoinHashTable::ScanStructure::~ScanStructure() 1
+  insert: JoinHashTable::InsertHashes(Vector&, TupleDataChunkState&, JoinHashTable::InsertState&, bo 22674
+  group: 
+  gather: void TupleDataTemplatedGather<int>(TupleDataLayout const&, Vector&, unsigned long, Selecti 12835; void TupleDataTemplatedGather<unsigned long>(TupleDataLayout const&, Vector&, unsigned lon 1989; JoinHashTable::GatherRHS(Vector&, SelectionVector const&, unsigned long, DataChunk&, unsig 75; TupleDataGetGatherFunctionInternal(LogicalType const&, bool) 1; TupleDataCollection::Gather(Vector&, SelectionVector const&, unsigned long, vector<unsigne 1
+  build: void PartitionedTupleData::BuildPartitionSel<true>(PartitionedTupleDataAppendState&, Selec 481; void TupleDataTemplatedScatter<unsigned long>(Vector const&, TupleDataVectorFormat const&, 422; void TupleDataTemplatedScatter<int>(Vector const&, TupleDataVectorFormat const&, Selection 301; TupleDataAllocator::InitializeChunkStateInternal(TupleDataPinState&, TupleDataChunkState&, 186; TupleDataAllocator::BuildFastPath(TupleDataSegment&, TupleDataPinState&, TupleDataChunkSta 110
+  bloom: JoinHashTable::Finalize(unsigned long, unsigned long, bool, optional_ptr<PrefixRangeFilter 3659; BloomFilter::InsertHashes(Vector const&) 3475; BloomFilterExecutor::ProbeBloomFilter(optional_ptr<SelectionVector const, true>, unsigned  1126; BloomFilter::Seal(ClientContext&) 14; BloomFilterExecutor::TranslateSelection(SelectionVector&, unsigned long, unsigned long) 1
+  rest: void AggregateExecutor::ExecuteUnaryClustered<SumState<hugeint_t>, int, (anonymous namespa 1517; StandardVectorBuffer::GetData() 1436; InitializeValidityMask(unsigned char* const*, unsigned long, unsigned long) 1187; libc memset 700; libc ? 685; void AggregateExecutor::ExecuteUnaryClustered<(anonymous namespace)::MinMaxState<unsigned  576; CopyVectorBuffer(unsigned char*, unsigned char const*, SelectionVector const&, unsigned lo 445; VectorCacheEntry::ResetFromCache(Vector&) 241; libc memmove 164; ApplyBitmaskAndGetSaltBuild(Vector&, Vector&, unsigned long const&) 149; void BitpackingScanPartial<int, int, unsigned int>(ColumnSegment&, ColumnScanState&, unsig 131; duckdb_fastpforlib::internal::Unroller<(unsigned short)27, (unsigned short)17>::Unpack(uns 113
+
+=== tools/duckdb-sample.py tpch5 1
+threads 1         ms kernel |   hash  probe  match  chain insert | S2 part    3x |   sure    3x limit +group |  group gather  build  bloom   rest
+Q1               296     0% |   0.0%   0.0%   0.0%   0.0%   0.0% |    0.0% 1.00x |   0.0% 1.00x 1.00x  1.00x |   0.0%   0.0%   0.0%   0.0% 100.0%
+Q2                21     6% |   0.1%   0.0%   0.0%   0.0%   0.1% |    0.3% 1.00x |   0.2% 1.00x 1.00x  1.00x |   0.1%   2.2%   3.3%  12.7%  75.9%
+Q3               165     1% |   0.4%   3.0%   1.4%   0.1%   6.2% |   11.2% 1.08x |   9.7% 1.07x 1.11x  1.12x |   1.0%   1.3%   4.2%  14.8%  66.7%
+Q4               173     2% |   0.5%   5.9%   1.1%   1.6%   2.0% |   11.2% 1.08x |  10.0% 1.07x 1.11x  1.11x |   0.3%   0.2%   2.2%  14.2%  70.1%
+Q5               173     1% |   1.0%   9.2%   1.8%   0.5%   1.4% |   14.0% 1.10x |  12.2% 1.09x 1.14x  1.14x |   0.1%   2.4%   3.0%  14.5%  65.0%
+Q6                75     0% |   0.0%   0.0%   0.0%   0.0%   0.0% |    0.0% 1.00x |   0.0% 1.00x 1.00x  1.00x |   0.0%   0.0%   0.0%   0.0% 100.0%
+Q7               192     2% |   0.2%   1.5%   1.2%   0.2%   6.2% |    9.4% 1.07x |   8.2% 1.06x 1.09x  1.09x |   0.0%   0.6%   3.1%  13.0%  72.2%
+Q8               165     3% |   0.2%   0.8%   0.5%   0.2%   1.7% |    3.4% 1.02x |   2.9% 1.02x 1.03x  1.03x |   0.0%   0.5%   1.4%  19.0%  73.1%
+Q9               747     5% |   3.8%  39.8%   4.3%   0.5%   3.3% |   51.6% 1.52x |  47.3% 1.46x 1.90x  1.91x |   0.4%   1.1%   4.0%   2.5%  35.4%
+Q10              408     2% |   3.3%   5.2%   4.3%   0.6%   1.7% |   15.1% 1.11x |  10.8% 1.08x 1.12x  1.15x |   2.5%   2.0%   3.8%   6.6%  68.3%
+Q11               24     2% |   0.3%   0.0%   0.1%   0.0%   0.0% |    0.4% 1.00x |   0.3% 1.00x 1.00x  1.08x |   6.8%   1.6%   2.0%  10.7%  76.6%
+Q12              171     1% |   0.2%   1.1%   0.4%   0.4%   0.9% |    2.9% 1.02x |   2.5% 1.02x 1.03x  1.03x |   0.2%   0.1%   0.5%   4.5%  91.1%
+Q13              755     1% |   0.4%   1.5%   7.4%   0.1%   0.5% |    9.8% 1.07x |   2.5% 1.02x 1.03x  1.24x |  16.7%   0.4%   1.1%   0.1%  70.8%
+Q14              137     7% |   0.3%   0.0%   0.0%   0.0%   0.0% |    0.3% 1.00x |   0.3% 1.00x 1.00x  1.00x |   0.0%  10.2%   5.6%   0.4%  76.2%
+Q15               87     1% |   0.5%   0.0%   1.7%   0.0%   0.0% |    2.3% 1.02x |   0.6% 1.00x 1.01x  1.08x |   6.4%   0.1%   0.7%   0.0%  89.5%
+Q16              143     9% |   6.5%   1.5%   1.8%   0.0%   0.0% |    9.8% 1.07x |   8.0% 1.06x 1.09x  1.23x |  10.4%   5.2%   6.2%   2.0%  57.6%
+Q17              161     1% |   0.1%   0.3%   0.2%   0.2%   0.1% |    1.0% 1.01x |   0.8% 1.01x 1.01x  1.01x |   0.3%   0.1%   0.2%  30.9%  66.6%
+Q18             1105    11% |   1.1%   0.0%   1.1%   0.0%   0.0% |    2.2% 1.02x |   1.1% 1.01x 1.01x  3.01x |  65.7%   2.2%   3.5%   0.4%  15.4%
+Q19              124     1% |   0.0%   0.0%   0.0%   0.0%   0.0% |    0.1% 1.00x |   0.1% 1.00x 1.00x  1.00x |   0.0%   0.0%   0.0%  22.4%  76.6%
+Q20              179     1% |   3.6%  17.7%   1.6%   0.8%   0.3% |   23.9% 1.19x |  22.3% 1.17x 1.29x  1.30x |   0.9%   0.1%   0.6%   0.0%  73.6%
+Q21              453     1% |   2.5%  30.2%   4.1%   0.9%   3.4% |   41.1% 1.38x |  37.0% 1.33x 1.59x  1.59x |   0.0%   0.1%   1.1%   9.1%  47.7%
+Q22              108     3% |  10.6%   9.8%   3.2%   0.6%   3.5% |   27.8% 1.23x |  24.5% 1.20x 1.33x  1.34x |   0.9%   0.8%   5.6%   7.4%  54.1%
+all, by time    5863     4% |   1.7%   9.4%   2.7%   0.3%   1.5% |   15.6% 1.12x |  12.9% 1.09x 1.15x  1.39x |  15.2%   1.3%   2.5%   5.5%  56.0%
+
+the join's share, by sampling / by DuckDB's profiler
+  Q1 0/0%; Q2 18/16%; Q3 31/22%; Q4 28/18%; Q5 34/38%; Q6 0/0%; Q7 26/24%; Q8 24/17%; Q9 59/68%; Q10 27/32%; Q11 15/5%; Q12 8/5%; Q13 11/4%; Q14 16/27%; Q15 3/0%; Q16 23/11%; Q17 32/13%; Q18 8/1%; Q19 23/0%; Q20 25/36%; Q21 51/48%; Q22 42/52%
+
+the functions behind it (samples)
+  hash: VectorOperations::Hash(Vector const&, Vector&, unsigned long) 1312; VectorOperations::CombineHash(Vector&, Vector const&, unsigned long) 521
+  probe: JoinHashTable::GetRowPointers(DataChunk&, TupleDataChunkState&, JoinHashTable::ProbeState& 7180
+  match: unsigned long TemplatedMatch<true, int, Equals>(Vector&, TupleDataVectorFormat const&, Sel 984; unsigned long TemplatedMatch<true, long, Equals>(Vector&, TupleDataVectorFormat const&, Se 598; unsigned long TemplatedMatch<true, long, NotDistinctFrom>(Vector&, TupleDataVectorFormat c 127; unsigned long TemplatedMatch<false, long, DistinctFrom>(Vector&, TupleDataVectorFormat con 118; unsigned long TemplatedMatch<true, unsigned short, Equals>(Vector&, TupleDataVectorFormat  78
+  chain: JoinHashTable::ScanStructure::AdvancePointers(SelectionVector const&, unsigned long) 85; JoinHashTable::ScanStructure::NextRightSemiOrAntiJoin(DataChunk&, DataChunk&) 80; JoinHashTable::ScanStructure::NextInnerJoin(DataChunk&, DataChunk&, DataChunk&) 62; void JoinHashTable::ScanStructure::NextSemiOrAntiJoin<true>(DataChunk&, DataChunk&, DataCh 39; JoinHashTable::ScanStructure::Next(DataChunk&, DataChunk&, DataChunk&) 36
+  insert: JoinHashTable::InsertHashes(Vector&, TupleDataChunkState&, JoinHashTable::InsertState&, bo 1564
+  group: GroupedAggregateHashTable::FindOrCreateGroupsInternal(DataChunk&, Vector&, Vector&, Select 8099; GroupedAggregateHashTable::ReinsertTuples(PartitionedTupleData&) 2160; GroupedAggregateHashTable::UpdateAggregates(DataChunk&, vector<unsigned long, false, std:: 19; GroupedAggregateHashTable::GetSizeInBytes() const 19; GroupedAggregateHashTable::AddChunk(DataChunk&, Vector&, DataChunk&, vector<unsigned long, 16
+  gather: void TupleDataTemplatedGather<long>(TupleDataLayout const&, Vector&, unsigned long, Select 524; void TupleDataTemplatedGather<string_t>(TupleDataLayout const&, Vector&, unsigned long, Se 489; void TupleDataTemplatedGather<int>(TupleDataLayout const&, Vector&, unsigned long, Selecti 388; void TupleDataTemplatedGather<uhugeint_t>(TupleDataLayout const&, Vector&, unsigned long,  95; JoinHashTable::GatherRHS(Vector&, SelectionVector const&, unsigned long, DataChunk&, unsig 49
+  build: void PartitionedTupleData::BuildPartitionSel<true>(PartitionedTupleDataAppendState&, Selec 432; void TupleDataTemplatedScatter<int>(Vector const&, TupleDataVectorFormat const&, Selection 364; void TupleDataTemplatedScatter<long>(Vector const&, TupleDataVectorFormat const&, Selectio 233; void TupleDataTemplatedScatter<unsigned long>(Vector const&, TupleDataVectorFormat const&, 213; TupleDataAllocator::InitializeChunkStateInternal(TupleDataPinState&, TupleDataChunkState&, 211
+  bloom: unsigned long PrefixRangeBitmap<unsigned long>::LookupKeys<long, NumericConverter<long> >( 5762; unsigned long PrefixRangeBitmap<unsigned int>::LookupKeys<int, NumericConverter<int> >(Vec 1035; unsigned long PrefixRangeBitmap<unsigned long>::LookupKeys<long, NumericConverter<long> >( 623; JoinHashTable::Finalize(unsigned long, unsigned long, bool, optional_ptr<PrefixRangeFilter 400; void PrefixRangeBitmap<unsigned int>::InsertKeys<int, NumericConverter<int>, false>(Vector 180
+  rest: void BitpackingScanPartial<long, long, unsigned long>(ColumnSegment&, ColumnScanState&, un 11442; libc ? 6688; void BitpackingScanPartial<int, int, unsigned int>(ColumnSegment&, ColumnScanState&, unsig 2610; VectorCacheEntry::ResetFromCache(Vector&) 2586; duckdb_fsst_decompress 1575; duckdb_fastpforlib::internal::__fastunpack4(unsigned int const*, unsigned long*) 1543; _ZN6duckdb10shared_ptrINS_6BinderELb1EE18__enable_weak_thisIS1_S1_TnNSt9enable_ifIXsr3std1 1476; FSSTPrimitives::DecompressValue(void*, ArenaAllocator&, char const*, unsigned long) 1467; duckdb_fastpforlib::internal::__fastunpack12(unsigned int const*, unsigned int*) 1392; unsigned long ComparisonFilterExecutor::SelectOperation<int, GreaterThanEquals>(UnifiedVec 1268; duckdb_fastpforlib::internal::__fastunpack20(unsigned int const*, unsigned long*) 1157; duckdb_fastpforlib::internal::__fastunpack16(unsigned int const*, unsigned long*) 1017
+
+=== tools/duckdb-sample.py tpch5 8
+threads 8         ms kernel |   hash  probe  match  chain insert | S2 part    3x |   sure    3x limit +group |  group gather  build  bloom   rest
+Q1                56     0% |   0.0%   0.0%   0.0%   0.0%   0.0% |    0.0% 1.00x |   0.0% 1.00x 1.00x  1.00x |   0.0%   0.0%   0.0%   0.0%  99.8%
+Q2                15    11% |   0.2%   0.0%   0.1%   0.0%   0.0% |    0.4% 1.00x |   0.3% 1.00x 1.00x  1.01x |   0.3%   2.2%   3.2%  10.4%  73.1%
+Q3                59     4% |   0.7%   2.4%   1.3%   0.6%   4.4% |    9.3% 1.07x |   8.0% 1.06x 1.09x  1.10x |   1.2%   1.2%   4.6%  15.0%  64.8%
+Q4                43     1% |   0.3%   4.4%   1.0%   1.7%   1.5% |    8.9% 1.06x |   7.9% 1.06x 1.09x  1.09x |   0.1%   0.1%   2.3%  14.3%  73.0%
+Q5                60     4% |   1.4%   7.5%   1.7%   0.9%   1.1% |   12.6% 1.09x |  10.9% 1.08x 1.12x  1.12x |   0.1%   2.3%   2.9%  13.6%  64.8%
+Q6                14     0% |   0.0%   0.0%   0.0%   0.0%   0.0% |    0.0% 1.00x |   0.0% 1.00x 1.00x  1.00x |   0.0%   0.0%   0.0%   0.0%  99.6%
+Q7                57     3% |   0.2%   1.4%   0.7%   0.5%   4.8% |    7.6% 1.05x |   6.9% 1.05x 1.07x  1.07x |   0.1%   0.7%   3.7%  12.5%  72.8%
+Q8                44     2% |   0.2%   0.6%   0.4%   0.3%   1.2% |    2.7% 1.02x |   2.3% 1.02x 1.02x  1.02x |   0.0%   0.4%   1.7%  20.0%  72.7%
+Q9               163     2% |   4.4%  34.6%   3.4%   0.7%   6.8% |   50.0% 1.50x |  46.5% 1.45x 1.87x  1.89x |   0.5%   1.3%   4.3%   5.5%  36.3%
+Q10              101     2% |   3.1%   4.1%   2.8%   0.6%   1.2% |   11.8% 1.09x |   9.0% 1.06x 1.10x  1.12x |   2.1%   3.6%   6.5%   5.7%  68.1%
+Q11                9     2% |   0.3%   0.0%   0.1%   0.0%   0.0% |    0.4% 1.00x |   0.3% 1.00x 1.00x  1.10x |   8.4%   1.8%   7.2%   9.0%  71.1%
+Q12               40     1% |   0.2%   1.0%   0.3%   0.4%   0.8% |    2.6% 1.02x |   2.3% 1.02x 1.02x  1.03x |   0.2%   0.1%   0.6%   3.7%  91.8%
+Q13              152     2% |   0.5%   1.1%   1.4%   0.0%   0.5% |    3.5% 1.02x |   2.1% 1.01x 1.02x  1.20x |  14.3%   3.8%   7.7%   0.1%  68.4%
+Q14               50     5% |   0.2%   0.0%   0.0%   0.0%   0.0% |    0.2% 1.00x |   0.2% 1.00x 1.00x  1.00x |   0.0%   6.9%   5.6%   0.4%  81.4%
+Q15               35     2% |   0.5%   0.0%   1.5%   0.0%   0.0% |    2.1% 1.01x |   0.6% 1.00x 1.01x  1.13x |  10.6%   2.6%   8.1%   0.0%  74.9%
+Q16              117     6% |   4.6%   1.3%   1.6%   0.1%   0.0% |    7.6% 1.05x |   6.0% 1.04x 1.06x  1.17x |   8.3%   6.0%  14.8%   1.5%  55.4%
+Q17               36     0% |   0.1%   0.2%   0.3%   0.3%   0.1% |    1.1% 1.01x |   0.8% 1.01x 1.01x  1.01x |   0.3%   0.1%   0.6%  31.2%  66.2%
+Q18              156     6% |   1.5%   0.0%   1.3%   0.0%   0.0% |    2.8% 1.02x |   1.5% 1.01x 1.02x  1.46x |  30.1%  15.9%  14.7%   0.7%  29.4%
+Q19               27     0% |   0.0%   0.0%   0.0%   0.0%   0.0% |    0.1% 1.00x |   0.1% 1.00x 1.00x  1.00x |   0.0%   0.0%   0.1%  17.1%  82.4%
+Q20               39     1% |   4.3%  16.9%   0.9%   1.0%   0.3% |   23.5% 1.19x |  22.5% 1.18x 1.29x  1.31x |   0.9%   0.3%   1.2%   0.1%  72.6%
+Q21              108     1% |   2.4%  22.9%   4.0%   1.3%   1.8% |   32.4% 1.28x |  28.4% 1.23x 1.40x  1.40x |   0.1%   0.1%   1.4%  11.2%  53.6%
+Q22               38     4% |   9.8%   9.3%   2.8%   0.6%   3.0% |   25.6% 1.21x |  22.7% 1.18x 1.29x  1.32x |   1.3%   0.7%   6.2%   7.0%  55.5%
+all, by time    1420     3% |   2.0%   7.6%   1.7%   0.4%   1.7% |   13.4% 1.10x |  11.7% 1.08x 1.13x  1.22x |   6.2%   3.6%   6.0%   6.5%  61.2%
+
+the functions behind it (samples)
+  hash: VectorOperations::Hash(Vector const&, Vector&, unsigned long) 5278; VectorOperations::CombineHash(Vector&, Vector const&, unsigned long) 2408
+  probe: JoinHashTable::GetRowPointers(DataChunk&, TupleDataChunkState&, JoinHashTable::ProbeState& 28015
+  match: unsigned long TemplatedMatch<true, int, Equals>(Vector&, TupleDataVectorFormat const&, Sel 1923; unsigned long TemplatedMatch<true, long, Equals>(Vector&, TupleDataVectorFormat const&, Se 1906; unsigned long TemplatedMatch<true, long, NotDistinctFrom>(Vector&, TupleDataVectorFormat c 608; unsigned long TemplatedMatch<false, long, DistinctFrom>(Vector&, TupleDataVectorFormat con 572; unsigned long TemplatedMatch<true, unsigned short, Equals>(Vector&, TupleDataVectorFormat  422
+  chain: JoinHashTable::ScanStructure::Next(DataChunk&, DataChunk&, DataChunk&) 537; JoinHashTable::ScanStructure::AdvancePointers(SelectionVector const&, unsigned long) 481; JoinHashTable::ScanStructure::NextRightSemiOrAntiJoin(DataChunk&, DataChunk&) 396; JoinHashTable::ScanStructure::NextInnerJoin(DataChunk&, DataChunk&, DataChunk&) 336; void JoinHashTable::ScanStructure::NextSemiOrAntiJoin<true>(DataChunk&, DataChunk&, DataCh 221
+  insert: JoinHashTable::InsertHashes(Vector&, TupleDataChunkState&, JoinHashTable::InsertState&, bo 6411
+  group: GroupedAggregateHashTable::FindOrCreateGroupsInternal(DataChunk&, Vector&, Vector&, Select 20872; GroupedAggregateHashTable::GetSizeInBytes() const 190; GroupedAggregateHashTable::UpdateAggregates(DataChunk&, vector<unsigned long, false, std:: 117; GroupedAggregateHashTable::AddChunk(DataChunk&, Vector&, DataChunk&, vector<unsigned long, 68; UpdateSinkReservation(ClientContext&, RadixHTGlobalSinkState&, GroupedAggregateHashTable&, 28
+  gather: void TupleDataTemplatedGather<int>(TupleDataLayout const&, Vector&, unsigned long, Selecti 4508; void TupleDataTemplatedGather<unsigned long>(TupleDataLayout const&, Vector&, unsigned lon 2204; void TupleDataTemplatedGather<long>(TupleDataLayout const&, Vector&, unsigned long, Select 2026; void TupleDataTemplatedGather<string_t>(TupleDataLayout const&, Vector&, unsigned long, Se 1730; void TupleDataTemplatedGather<uhugeint_t>(TupleDataLayout const&, Vector&, unsigned long,  586
+  build: void PartitionedTupleData::BuildPartitionSel<true>(PartitionedTupleDataAppendState&, Selec 4122; void TupleDataTemplatedScatter<int>(Vector const&, TupleDataVectorFormat const&, Selection 3210; TupleDataAllocator::InitializeChunkStateInternal(TupleDataPinState&, TupleDataChunkState&, 1507; void TupleDataTemplatedScatter<unsigned long>(Vector const&, TupleDataVectorFormat const&, 1502; TupleDataAllocator::BuildFastPath(TupleDataSegment&, TupleDataPinState&, TupleDataChunkSta 1472
+  bloom: unsigned long PrefixRangeBitmap<unsigned long>::LookupKeys<long, NumericConverter<long> >( 28321; unsigned long PrefixRangeBitmap<unsigned int>::LookupKeys<int, NumericConverter<int> >(Vec 5305; unsigned long PrefixRangeBitmap<unsigned long>::LookupKeys<long, NumericConverter<long> >( 2758; JoinHashTable::Finalize(unsigned long, unsigned long, bool, optional_ptr<PrefixRangeFilter 1753; void PrefixRangeBitmap<unsigned int>::InsertKeys<int, NumericConverter<int>, true>(Vector& 724
+  rest: void BitpackingScanPartial<long, long, unsigned long>(ColumnSegment&, ColumnScanState&, un 49791; libc ? 38189; void BitpackingScanPartial<int, int, unsigned int>(ColumnSegment&, ColumnScanState&, unsig 13098; VectorCacheEntry::ResetFromCache(Vector&) 12150; duckdb_fastpforlib::internal::__fastunpack4(unsigned int const*, unsigned long*) 7183; _ZN6duckdb10shared_ptrINS_6BinderELb1EE18__enable_weak_thisIS1_S1_TnNSt9enable_ifIXsr3std1 6597; dict_fsst::DictFSSTFilter(ColumnSegment&, ColumnScanState&, unsigned long, Vector&, Select 6250; duckdb_fsst_decompress 6178; duckdb_fastpforlib::internal::__fastunpack12(unsigned int const*, unsigned int*) 6134; unsigned long ComparisonFilterExecutor::SelectOperation<int, GreaterThanEquals>(UnifiedVec 5773; libc memmove 5394; duckdb_fastpforlib::internal::__fastunpack20(unsigned int const*, unsigned long*) 5097
+
+=== tools/duckdb-sample.py tpch10 1
+threads 1         ms kernel |   hash  probe  match  chain insert | S2 part    3x |   sure    3x limit +group |  group gather  build  bloom   rest
+Q1               604     0% |   0.0%   0.0%   0.0%   0.0%   0.0% |    0.0% 1.00x |   0.0% 1.00x 1.00x  1.00x |   0.0%   0.0%   0.0%   0.0% 100.0%
+Q2                44     3% |   0.2%   0.4%   0.2%   0.0%   0.2% |    1.1% 1.01x |   0.9% 1.01x 1.01x  1.01x |   0.1%   2.4%   3.3%  13.9%  76.3%
+Q3               414     1% |   0.5%   8.5%   3.4%   0.3%   8.1% |   20.7% 1.16x |  17.3% 1.13x 1.21x  1.23x |   1.0%   1.0%   3.5%  14.5%  58.3%
+Q4               366     1% |   0.2%   9.9%   1.0%   1.5%   2.1% |   14.7% 1.11x |  13.8% 1.10x 1.16x  1.16x |   0.3%   0.2%   1.9%  13.8%  68.3%
+Q5               412     2% |   0.9%  16.1%   2.7%   0.7%   2.3% |   22.6% 1.18x |  19.9% 1.15x 1.25x  1.25x |   0.1%   1.0%   1.6%  14.6%  58.3%
+Q6               159     0% |   0.0%   0.0%   0.0%   0.0%   0.0% |    0.0% 1.00x |   0.0% 1.00x 1.00x  1.00x |   0.0%   0.0%   0.0%   0.0% 100.0%
+Q7               410     4% |   0.2%   1.2%   0.7%   0.2%   7.4% |    9.7% 1.07x |   9.0% 1.06x 1.10x  1.10x |   0.0%   0.5%   3.2%  13.2%  69.7%
+Q8               354     3% |   0.3%   2.3%   1.0%   0.4%   1.9% |    5.8% 1.04x |   4.8% 1.03x 1.05x  1.05x |   0.0%   0.2%   1.3%  21.3%  68.1%
+Q9              1710     5% |   3.1%  41.6%   4.4%   0.4%   3.3% |   52.8% 1.54x |  48.4% 1.48x 1.94x  1.95x |   0.3%   1.3%   4.1%   2.3%  34.2%
+Q10              665     6% |   4.4%   7.6%   2.1%   1.5%   4.6% |   20.1% 1.15x |  18.0% 1.14x 1.22x  1.26x |   2.9%   1.8%   2.9%   8.3%  57.9%
+Q11               52     0% |   0.2%   0.0%   0.0%   0.0%   0.0% |    0.3% 1.00x |   0.2% 1.00x 1.00x  1.12x |  10.5%   1.8%   3.3%  10.5%  73.7%
+Q12              340     2% |   0.1%   1.7%   0.4%   0.3%   1.0% |    3.5% 1.02x |   3.1% 1.02x 1.03x  1.03x |   0.1%   0.0%   0.7%   3.6%  90.4%
+Q13             1709     2% |   0.4%   1.7%   7.7%   0.0%   0.7% |   10.5% 1.08x |   2.8% 1.02x 1.03x  1.33x |  21.8%   0.4%   0.9%   0.1%  64.5%
+Q14              379     3% |   0.2%   7.5%   3.9%   0.2%  10.2% |   22.0% 1.17x |  18.1% 1.14x 1.22x  1.22x |   0.0%   0.8%   3.5%   2.5%  68.2%
+Q15              192     0% |   0.4%   0.0%   2.7%   0.0%   0.0% |    3.1% 1.02x |   0.4% 1.00x 1.00x  1.10x |   8.7%   0.0%   0.8%   0.0%  87.3%
+Q16              268     7% |   5.4%  10.5%   2.1%   0.3%   1.0% |   19.3% 1.15x |  17.2% 1.13x 1.21x  1.50x |  15.9%   2.8%   5.4%   2.7%  47.1%
+Q17              345     0% |   0.1%   0.5%   0.6%   0.2%   0.0% |    1.5% 1.01x |   0.9% 1.01x 1.01x  1.01x |   0.4%   0.0%   0.1%  32.1%  65.8%
+Q18             2467    17% |   0.8%   0.0%   1.0%   0.0%   0.9% |    2.7% 1.02x |   1.7% 1.01x 1.02x  2.64x |  60.4%   1.4%   3.4%   0.6%  14.8%
+Q19              233     0% |   0.0%   0.0%   0.0%   0.0%   0.0% |    0.0% 1.00x |   0.0% 1.00x 1.00x  1.00x |   0.0%   0.0%   0.1%  24.1%  75.7%
+Q20              386     0% |   3.0%  17.8%   2.1%   0.9%   0.3% |   24.1% 1.19x |  22.0% 1.17x 1.28x  1.30x |   1.1%   0.2%   0.5%   0.1%  74.0%
+Q21             1028     1% |   1.9%  36.6%   3.4%   0.8%   3.0% |   45.7% 1.44x |  42.3% 1.39x 1.73x  1.73x |   0.0%   0.1%   1.0%   8.1%  44.0%
+Q22              234     1% |  11.1%  10.9%   4.4%   0.6%   4.0% |   30.9% 1.26x |  26.5% 1.21x 1.36x  1.39x |   1.8%   0.8%   5.0%   7.7%  52.9%
+all, by time   12772     5% |   1.5%  11.6%   2.8%   0.4%   2.3% |   18.6% 1.14x |  15.7% 1.12x 1.19x  1.45x |  15.4%   0.8%   2.3%   5.6%  52.1%
+
+the join's share, by sampling / by DuckDB's profiler
+  Q1 0/0%; Q2 21/15%; Q3 40/34%; Q4 31/18%; Q5 40/39%; Q6 0/0%; Q7 27/27%; Q8 29/18%; Q9 61/69%; Q10 33/20%; Q11 16/5%; Q12 8/5%; Q13 12/4%; Q14 29/44%; Q15 4/0%; Q16 30/24%; Q17 34/13%; Q18 8/1%; Q19 24/0%; Q20 25/38%; Q21 55/52%; Q22 44/55%
+
+the functions behind it (samples)
+  hash: VectorOperations::Hash(Vector const&, Vector&, unsigned long) 1569; VectorOperations::CombineHash(Vector&, Vector const&, unsigned long) 907
+  probe: JoinHashTable::GetRowPointers(DataChunk&, TupleDataChunkState&, JoinHashTable::ProbeState& 16620
+  match: unsigned long TemplatedMatch<true, int, Equals>(Vector&, TupleDataVectorFormat const&, Sel 2164; unsigned long TemplatedMatch<true, long, Equals>(Vector&, TupleDataVectorFormat const&, Se 1365; unsigned long TemplatedMatch<true, long, NotDistinctFrom>(Vector&, TupleDataVectorFormat c 234; unsigned long TemplatedMatch<false, long, DistinctFrom>(Vector&, TupleDataVectorFormat con 181; unsigned long TemplatedMatch<true, uhugeint_t, Equals>(Vector&, TupleDataVectorFormat cons 79
+  chain: JoinHashTable::ScanStructure::AdvancePointers(SelectionVector const&, unsigned long) 182; JoinHashTable::ScanStructure::NextInnerJoin(DataChunk&, DataChunk&, DataChunk&) 125; JoinHashTable::ScanStructure::NextRightSemiOrAntiJoin(DataChunk&, DataChunk&) 106; void JoinHashTable::ScanStructure::NextSemiOrAntiJoin<true>(DataChunk&, DataChunk&, DataCh 51; JoinHashTable::ScanStructure::Next(DataChunk&, DataChunk&, DataChunk&) 39
+  insert: JoinHashTable::InsertHashes(Vector&, TupleDataChunkState&, JoinHashTable::InsertState&, bo 3443
+  group: GroupedAggregateHashTable::FindOrCreateGroupsInternal(DataChunk&, Vector&, Vector&, Select 17100; GroupedAggregateHashTable::ReinsertTuples(PartitionedTupleData&) 4577; GroupedAggregateHashTable::UpdateAggregates(DataChunk&, vector<unsigned long, false, std:: 39; GroupedAggregateHashTable::GetSizeInBytes() const 33; GroupedAggregateHashTable::AddChunk(DataChunk&, Vector&, DataChunk&, vector<unsigned long, 24
+  gather: void TupleDataTemplatedGather<int>(TupleDataLayout const&, Vector&, unsigned long, Selecti 630; void TupleDataTemplatedGather<long>(TupleDataLayout const&, Vector&, unsigned long, Select 336; void TupleDataTemplatedGather<string_t>(TupleDataLayout const&, Vector&, unsigned long, Se 161; JoinHashTable::GatherRHS(Vector&, SelectionVector const&, unsigned long, DataChunk&, unsig 109; void TupleDataTemplatedGather<uhugeint_t>(TupleDataLayout const&, Vector&, unsigned long,  80
+  build: void PartitionedTupleData::BuildPartitionSel<true>(PartitionedTupleDataAppendState&, Selec 608; void TupleDataTemplatedScatter<int>(Vector const&, TupleDataVectorFormat const&, Selection 568; void TupleDataTemplatedScatter<unsigned long>(Vector const&, TupleDataVectorFormat const&, 333; void TupleDataTemplatedScatter<long>(Vector const&, TupleDataVectorFormat const&, Selectio 314; TupleDataAllocator::InitializeChunkStateInternal(TupleDataPinState&, TupleDataChunkState&, 306
+  bloom: unsigned long PrefixRangeBitmap<unsigned long>::LookupKeys<long, NumericConverter<long> >( 6574; unsigned long PrefixRangeBitmap<unsigned int>::LookupKeys<int, NumericConverter<int> >(Vec 1458; JoinHashTable::Finalize(unsigned long, unsigned long, bool, optional_ptr<PrefixRangeFilter 705; unsigned long PrefixRangeBitmap<unsigned long>::LookupKeys<long, NumericConverter<long> >( 661; void PrefixRangeBitmap<unsigned int>::InsertKeys<int, NumericConverter<int>, false>(Vector 370
+  rest: void BitpackingScanPartial<long, long, unsigned long>(ColumnSegment&, ColumnScanState&, un 13882; libc ? 8550; VectorCacheEntry::ResetFromCache(Vector&) 3155; void BitpackingScanPartial<int, int, unsigned int>(ColumnSegment&, ColumnScanState&, unsig 3070; duckdb_fsst_decompress 2763; FSSTPrimitives::DecompressValue(void*, ArenaAllocator&, char const*, unsigned long) 2187; duckdb_fastpforlib::internal::__fastunpack4(unsigned int const*, unsigned long*) 1686; duckdb_fastpforlib::internal::__fastunpack17(unsigned int const*, unsigned long*) 1630; duckdb_fastpforlib::internal::__fastunpack12(unsigned int const*, unsigned int*) 1590; _ZN6duckdb10shared_ptrINS_6BinderELb1EE18__enable_weak_thisIS1_S1_TnNSt9enable_ifIXsr3std1 1512; FindStrInStr(unsigned char const*, unsigned long, unsigned char const*, unsigned long) 1438; int GenericUnaryWrapper::Operation<VectorTryCastOperator<NumericTryCast>, long, int, Vecto 1347

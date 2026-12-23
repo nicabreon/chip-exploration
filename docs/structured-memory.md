@@ -787,4 +787,6 @@ lines), against the same best software:
 6. Sensitivity tests: latency 50, 100, 150 ns, data size, and key skew. (The clock,
    which is latency in cycles, and the MSHRs and AMAC slots: step 7.)
 7. S2 in a real program: in Valkey it could take over only 7–19% of the time, too little
-   to build it (`docs/valkey-plan.md`). Next to measure: a database's hash join.
+   to build it (`docs/valkey-plan.md`). In DuckDB it is 44–64% of pure joins but 12–16% of
+   the TPC-H queries (`docs/hashjoin-share.md`). Both programs then wait for the record
+   found, which S2 leaves to the CPU.

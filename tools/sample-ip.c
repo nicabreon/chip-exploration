@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Samples where one thread is, without changing the program: sample-ip TID SECONDS HZ
+// Samples where a program is, without changing it: sample-ip TID SECONDS HZ
+// or, for all threads the program has at that moment, sample-ip -PID SECONDS HZ
 //
 // Uses the kernel's software CPU clock (perf_event_open), so it needs neither the perf
 // tool nor hardware counters, which a virtual machine often lacks. The timer's interrupt
 // is taken between two instructions; while a load waits for DRAM, the instruction that
-// needs it is the one found. Prints "kernel SECONDS user SECONDS" from the thread's own
+// needs it is the one found. Prints "kernel SECONDS user SECONDS" from the threads' own
 // account and then each address (relative to the program) with its number of samples.
 // Time in the kernel gives no sample.
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <inttypes.h>
 #include <linux/perf_event.h>
 #include <stdio.h>
@@ -28,7 +30,7 @@ static void account(int tid, double *user, double *kernel)
     if (!f || !fgets(b, sizeof b, f)) { perror(p); exit(1); }
     fclose(f);
     sscanf(strrchr(b, ')') + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &u, &k);
-    *user = (double)u / sysconf(_SC_CLK_TCK), *kernel = (double)k / sysconf(_SC_CLK_TCK);
+    *user += (double)u / sysconf(_SC_CLK_TCK), *kernel += (double)k / sysconf(_SC_CLK_TCK);
 }
 static int cmp(const void *a, const void *b)
 {
@@ -39,22 +41,34 @@ static int cmp(const void *a, const void *b)
 int main(int argc, char **argv)
 {
     if (argc < 4) return 2;
-    int tid = atoi(argv[1]);
-    enum { PAGES = 1024 };
+    int tid = abs(atoi(argv[1])), tids[256] = {tid}, fds[256], nt = 1, PAGES = 8;
+    // room for every sample, but no more: the kernel limits how much such memory a user may have
+    while (PAGES * 4096.0 < atof(argv[2]) * atof(argv[3]) * 16 * 1.3 && PAGES < 1024) PAGES *= 2;
+    if (*argv[1] == '-') {
+        char q[64];
+        struct dirent *e;
+        snprintf(q, sizeof q, "/proc/%d/task", tid);
+        DIR *dir = opendir(q);
+        if (!dir) return perror(q), 1;
+        for (nt = 0; (e = readdir(dir)) && nt < 256;)
+            if (*e->d_name != '.') tids[nt++] = atoi(e->d_name);
+        closedir(dir);
+    }
     long pg = sysconf(_SC_PAGESIZE);
     struct perf_event_attr a = {.type = PERF_TYPE_SOFTWARE, .size = sizeof a, .config = PERF_COUNT_SW_CPU_CLOCK, .freq = 1,
                                 .sample_freq = strtoull(argv[3], 0, 0), .sample_type = PERF_SAMPLE_IP, .exclude_kernel = 1, .exclude_hv = 1};
-    int fd = (int)syscall(SYS_perf_event_open, &a, tid, -1, -1, 0);
-    if (fd < 0) return perror("perf_event_open"), 1;
-    struct perf_event_mmap_page *m = mmap(0, (PAGES + 1) * pg, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    if (m == MAP_FAILED) return perror("mmap"), 1;
-    double u0, k0, u1, k1;
-    account(tid, &u0, &k0);
+    struct perf_event_mmap_page *ms[256];
+    double u0 = 0, k0 = 0, u1 = 0, k1 = 0;
+    for (int i = 0; i < nt; i++) {
+        fds[i] = (int)syscall(SYS_perf_event_open, &a, tids[i], -1, -1, 0);
+        if (fds[i] < 0) return perror("perf_event_open"), 1;
+        ms[i] = mmap(0, (PAGES + 1) * pg, PROT_READ | PROT_WRITE, MAP_SHARED, fds[i], 0);
+        if (ms[i] == MAP_FAILED) return perror("mmap"), 1;
+        account(tids[i], &u0, &k0);
+    }
     struct timespec t = {(time_t)atof(argv[2]), (long)((atof(argv[2]) - (time_t)atof(argv[2])) * 1e9)};
-    ioctl(fd, PERF_EVENT_IOC_RESET, 0);
     nanosleep(&t, 0);
-    ioctl(fd, PERF_EVENT_IOC_DISABLE, 0);
-    account(tid, &u1, &k1);
+    for (int i = 0; i < nt; i++) ioctl(fds[i], PERF_EVENT_IOC_DISABLE, 0), account(tids[i], &u1, &k1);
 
     // the program's first mapping, and the C library's
     char p[64], line[512], prog[256] = "", libs[64][128];
@@ -72,16 +86,18 @@ int main(int argc, char **argv)
         if (strcmp(path, prog) && nlib < 64) snprintf(libs[nlib], 128, "%s", path), which[maps] = nlib++;
         maps++;
     }
-    uint64_t head = m->data_head, at = 0, n = 0, lost = 0, *ip = malloc(sizeof *ip * (PAGES * pg / 16 + 1));
-    __sync_synchronize();
-    char *d = (char *)m + pg;
-    uint64_t size = PAGES * pg;
-    if (head > size) return fprintf(stderr, "buffer too small\n"), 1;
-    while (at < head) {
-        struct perf_event_header *h = (void *)(d + at);
-        if (h->type == PERF_RECORD_SAMPLE) ip[n++] = *(uint64_t *)(h + 1);
-        else if (h->type == PERF_RECORD_LOST) lost++;
-        at += h->size;
+    uint64_t n = 0, lost = 0, size = PAGES * pg, *ip = malloc(sizeof *ip * (size / 16 + 1) * nt);
+    for (int i = 0; i < nt; i++) {
+        uint64_t head = ms[i]->data_head;
+        __sync_synchronize();
+        char *d = (char *)ms[i] + pg;
+        if (head > size) return fprintf(stderr, "buffer too small\n"), 1;
+        for (uint64_t at = 0; at < head;) {
+            struct perf_event_header *h = (void *)(d + at);
+            if (h->type == PERF_RECORD_SAMPLE) ip[n++] = *(uint64_t *)(h + 1);
+            else if (h->type == PERF_RECORD_LOST) lost++;
+            at += h->size;
+        }
     }
     printf("kernel %.2f user %.2f samples %" PRIu64 " lost %" PRIu64 "\n", k1 - k0, u1 - u0, n, lost);
     qsort(ip, n, sizeof *ip, cmp);

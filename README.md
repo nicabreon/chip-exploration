@@ -55,7 +55,9 @@ It does not yet reuse the memory of most deleted entries.
 - **The walker on the board** (step 6): [docs/walker-board.md](docs/walker-board.md).
 - **In a real program:** [docs/valkey-plan.md](docs/valkey-plan.md). Measured first in
   Valkey, a fork of Redis: the part the walker could take over is only 7–19% of the
-  server's time, so it could make it at most 1.07–1.24× as fast. Not built for that reason.
+  server's time, so it could make it at most 1.07–1.24× as fast. Then in the database
+  DuckDB ([docs/hashjoin-share.md](docs/hashjoin-share.md)): 44–64% of queries that only
+  join, but 12–16% of the TPC-H queries, at most 1.13–1.19×. Not built into either.
 - **How to check every number:** [VERIFY.md](VERIFY.md); the outputs the tools gave
   here are in [results/](results/).
 

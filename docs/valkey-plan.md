@@ -132,7 +132,8 @@ exists; commands of one kind in fixed proportions. Energy was not measured.
 
 **Next, as the gate says for this case:** measure a program that searches more, such as a
 database's hash join, with the same sampler and before building anything. Here the gate is
-the share S2 itself would take over: at least 40%.
+the share S2 itself would take over: at least 40%. **Done:** 44–64% in pure joins, 12–16%
+in the TPC-H queries, so not passed ([hashjoin-share.md](hashjoin-share.md)).
 
 ### 2. Is S2 fast enough in small batches? (board, today's bitstream)
 
