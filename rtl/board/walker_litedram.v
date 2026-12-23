@@ -6,7 +6,8 @@
 //   Word offsets 0x00..0x3c are the walker's registers (see walker.v); a read
 //   of a result waits for one, so ack can come late. 0x40 and up belong to
 //   the meter:
-//     0x40 R  walker reads in flight now
+//     0x40 R  walker reads in flight now (its own; the sum and the LEDs take
+//             those of the walker beside it too)
 //     0x44 R  other masters' reads in flight now (the CPU)
 //     0x48 R  cycles counted, low word    0x4c R  high word
 //     0x50 R  sum of reads in flight over those cycles, low   0x54 R  high
@@ -64,6 +65,8 @@ module walker_litedram #(
     input  wire          cpu_rd_issue,
     input  wire          cpu_rd_done,
     output reg  [7:0]    leds,
+    // reads in flight of another walker (kv_litedram.v), counted with these
+    input  wire [5:0]    other_in,
     // the CPU's memory port, watched: address handshakes and write answers
     input  wire          cpu_ar,
     input  wire [31:0]   cpu_ar_addr,
@@ -262,7 +265,7 @@ module walker_litedram #(
     // ------------------------------------------------ meter
     reg [7:0]  w_in, c_in;
     reg [63:0] cycles, sum;
-    wire [8:0] all = w_in + c_in;
+    wire [8:0] all = w_in + c_in + other_in;
     always @(posedge clk) begin
         if (rst) begin
             w_in <= 0; c_in <= 0; cycles <= 0; sum <= 0; leds <= 0;

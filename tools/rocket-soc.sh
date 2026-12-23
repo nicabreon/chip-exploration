@@ -53,12 +53,17 @@ for name, addr in re.findall(r"(serial|mmc|soc_controller)@([0-9a-f]+) \{", open
     print("  %s 0x%s: %s" % (name, addr, "ok" if ok else "NOT IN THE SOC"))
 sys.exit(bad != 0)
 EOF
+# a syntax error is found here in a second, not by Vivado
+if command -v iverilog >/dev/null; then
+    iverilog -g2012 -i -t null "$B/gateware/$TOP.v" >"$R/syntax.log" 2>&1 ||
+        { grep -m5 -i error "$R/syntax.log"; step "THE GENERATED VERILOG IS WRONG"; exit 1; }
+fi
 [ -z "${GEN_ONLY:-}" ] || exit 0
 
 step "3/4 Vivado"
 GW=$B/gateware
 WIN_TEMP=$(wslpath "$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')")
-WORK=$WIN_TEMP/litex-$TOP          # made by this script only
+WORK=$WIN_TEMP/litex-$TOP-$SOC     # made by this script only; one a SOC, so two can be built at once
 STAGE=$WIN_TEMP/litex-rocket
 rm -rf "$WORK"
 mkdir -p "$WORK" "$STAGE" "$GW/out"
@@ -80,7 +85,7 @@ wait $pid || { grep -E '^ERROR' "$WORK/vivado.log" | head; exit 1; }
 cp "$WORK/vivado.log" "$WORK/$TOP.bit" "$WORK"/*timing*.rpt "$WORK"/*utilization*.rpt "$GW/out/"
 grep -A3 'WNS(ns)' "$GW/out/${TOP}_timing.rpt" | sed -n '1p;3p' | cut -c1-110
 grep -E '^\| (Slice LUTs|Slice Registers|Block RAM Tile) ' "$GW/out/${TOP}_utilization_place.rpt" | sort -u | cut -c1-90
-grep -hE '\| +(ExampleRocketSystem|NaxRiscvLitex_[0-9a-f]*|walker_litedram|u_batch|u_clean|u_walker) ' "$GW/out/${TOP}_utilization_hierarchical_place.rpt" | cut -c1-125
+grep -hE '\| +(ExampleRocketSystem|NaxRiscvLitex_[0-9a-f]*|walker_litedram|u_batch|u_clean|u_walker|kv_litedram|u_kv) ' "$GW/out/${TOP}_utilization_hierarchical_place.rpt" | cut -c1-125
 # a small memory of ours in block RAM may give a word's old value when it is
 # read right after the write (walk_batch.v); walk_clean's bits are made for that
 if grep -E 'Synth 8-6430.*(walk_batch|walker|u_batch|u_walker)' "$GW/out/vivado.log" | grep -v 'bits_reg'; then

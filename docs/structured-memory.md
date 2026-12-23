@@ -596,7 +596,10 @@ core never touches the table, and the walker does the PUTs and DELETEs too?
   whole list in DRAM (a batch), whose results the walker writes to another list.
 - **Nodes** come from a stack of 256 freed ones on chip, else from the next unused one.
 - `rtl/ref/walker_cache.v` also takes the walker's writes now (write-through, by word).
-- `rtl/ref/walker.v` and the board are unchanged.
+- `rtl/ref/walker.v` is unchanged.
+
+S2 is on the board since 2026-12-22, without the cache of its own: `docs/walker-board.md`,
+"The walker that owns its table (S2)". This step is about the simulation.
 
 ### How fast can it run? (`tools/kv-timing.sh`, an estimate)
 Steps 7 and 8 assumed that the walker reaches the core's clock. For S2 this was checked
@@ -750,7 +753,7 @@ lines), against the same best software:
   gives the cycles of `results/dram-s0.txt` for every default run.
 
 ### Limits
-- **Simulation only,** time only. Energy and area are not measured, and the 256-line cache
+- **Time only.** Energy and area are not measured, and the 256-line cache
   doubles the SRAM of the system.
 - The GETs-only opponent is weaker than in step 7: AMAC here also handles writes. Step
   7's best software takes 49.0 ns per GET at 4 GHz with 16 MSHRs; against that S2 at
@@ -778,7 +781,8 @@ lines), against the same best software:
    on the board.
 4. S1 for chase: a rearranger on the memory side. For embed: walker +
    adder (done on the board, `docs/walker-board.md`; not yet in this simulation).
-5. S2 (step 9) on the board: the only place to prove it under Linux with virtual
-   addresses. The wait signal it needs is there; next is connecting it to LiteDRAM.
+5. S2 (step 9) on the board: done, for batches (`docs/walker-board.md`). Still open: freed
+   nodes kept in a list in DRAM, a driver so that programs need no physical address, and
+   its cache.
 6. Sensitivity tests: latency 50, 100, 150 ns, data size, and key skew. (The clock,
    which is latency in cycles, and the MSHRs and AMAC slots: step 7.)

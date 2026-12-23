@@ -149,8 +149,10 @@ The walker is the strongest candidate so far, but **not yet the answer**. Still 
   says GET, PUT or DELETE and never touches the table, so nothing has to be handed over.
   In simulation it wins with half the operations writes too: 2.2× at 4 GHz, 4.3× with a
   cache of its own. It also showed that the walker need not run at the CPU's clock, only
-  keep up with DRAM: 0.5 GHz is enough (`docs/structured-memory.md`, step 9). It is not on
-  the board yet.
+  keep up with DRAM: 0.5 GHz is enough (`docs/structured-memory.md`, step 9). It runs on
+  the board now, without that cache: on tables of 34 and 272 MiB it is 12–20× faster than
+  the best software, with up to half the operations writes (`docs/walker-board.md`). It
+  still loses the memory of most deleted entries.
 - **The walker is only one part.** It lowers the cost on the memory side. The cost of
   choosing inside the CPU core, the finding of chapter 4, has not been touched.
 
@@ -167,7 +169,7 @@ not a result.
 | 3 | `docs/comparison.md` | `rtl/ref/sys_array.v`, `rtl/ref/rv32_core.v`, `rtl/cell/df_pe.v` | Done; the RV32I core is used again in chapter 5 |
 | 4 | `docs/report.md` | `tools/breakdown.py`, `rtl/ref/alu_stage.v` | Main finding |
 | 5 | `docs/structured-memory.md` | `rtl/ref/walker.v`, `rtl/ref/kv_walker.v`, `rtl/ref/dcache.v`, `tb/dram_model.v` | Candidate; energy not measured yet |
-| 6 | `docs/walker-board.md` | `rtl/board/walk*.v`, `fpga/rocket/`, `bench/sweep.c` | Candidate; energy not measured yet |
+| 6 | `docs/walker-board.md` | `rtl/board/walk*.v`, `rtl/board/kv_litedram.v`, `fpga/rocket/`, `bench/sweep.c`, `bench/kvstore.c` | Candidate; energy not measured yet |
 
 To check the numbers yourself, start at [VERIFY.md](../VERIFY.md). The tools' original
 outputs are in `results/`.

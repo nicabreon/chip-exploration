@@ -49,7 +49,7 @@ module tb_walker_litedram;
         .wb_cyc(wb_cyc), .wb_stb(wb_stb), .wb_we(wb_we), .wb_ack(wb_ack),
         .cmd_valid(cmd_valid), .cmd_ready(cmd_ready), .cmd_addr(cmd_addr),
         .rdata_valid(rdata_valid), .rdata_ready(rdata_ready), .rdata_data(rdata_data),
-        .cpu_rd_issue(cpu_rd_issue), .cpu_rd_done(cpu_rd_done), .leds(leds),
+        .cpu_rd_issue(cpu_rd_issue), .cpu_rd_done(cpu_rd_done), .leds(leds), .other_in(6'd0),
         .ar_valid(ar_valid), .ar_ready(ar_ready), .ar_addr(ar_addr), .ar_id(ar_id), .ar_len(ar_len),
         .cpu_ar(cpu_ar), .cpu_ar_addr(cpu_a), .cpu_ar_line(1'b1),
         .cpu_aw(cpu_aw), .cpu_aw_addr(cpu_a), .cpu_b(cpu_b),

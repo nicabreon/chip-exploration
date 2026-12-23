@@ -402,7 +402,8 @@ once per 2^20 operations.
 - **The handover is the price of a large table.** Beyond the 16 MiB that `walk_clean.v`
   watches, every line is read once: 1.4 s for 256 MiB on Rocket, 1.7 s on NaxRiscv.
   At that size the walker is ahead only after about 0.24–1.0 million operations per
-  table change. It suits large tables that rarely change.
+  table change. It suits large tables that rarely change. (A way that takes under a
+  millisecond was found later: "A much cheaper handover" below.)
 - **Rows use only part of the DRAM's bandwidth:** 64 bytes in 0.35 us is 0.18 GB/s,
   23% of the peak of 0.8 GB/s; beside NaxRiscv 0.27 GB/s, 33%.
 - **A PC is far faster in absolute terms.** The same software on one core of a Core
@@ -414,6 +415,120 @@ once per 2^20 operations.
 - **The check:** all 16 checksums on the board and all on the PC equal the host's.
 
 Raw data: `results/board-big.txt`, `results/pc-big.txt`.
+
+## The walker that owns its table (S2)
+
+The handover above is the price of S1: the CPU builds and changes the table, so its
+cache must be written back before the walker may read. System S2
+(`docs/structured-memory.md`, step 9) avoids it: the walker does the PUTs and DELETEs
+too, and the CPU never touches the table. Until now it had only been simulated.
+
+### What was added
+- **`rtl/board/kv_litedram.v`:** S2 beside S1 in the same bitstream, with its registers at
+  0x13001000. It has eight LiteDRAM ports of its own, one per bank, for reads and writes
+  of 16 bytes. The lists of operations and results go through the CPU's coherent DMA
+  port, so programs use them as ordinary memory.
+- **`rtl/ref/kv_walker.v`:** its request queue is now one memory with one write port, so it
+  fits LUT RAM; its behaviour is the same in every cycle (five configurations compared).
+  A PUT into a full table is refused and counted, where the simulation used to stop.
+- 8 operations at a time and **no cache of its own**: that has only been simulated.
+
+### Workload (`bench/kvstore.c`)
+2^20 or 2^23 keys, two per bucket: tables of 34 and 272 MiB. The walker or the software
+loads the table with PUTs, then runs mixes of 2^18 operations with 0, 10 or 50% writes
+(PUTs and DELETEs), on uniform or skewed keys. Software: a plain loop, prefetching 4
+ahead, and 8 or 16 operations interleaved (AMAC). Each run's changes are taken back
+afterwards, so every method starts from the same keys and must give the same checksum
+as the host build.
+
+### Results
+Time per operation in us, best software → S2, mean of 2 runs, 2026-12-22:
+
+| Work | Table | Rocket | | NaxRiscv | |
+| --- | --- | --- | --- | --- | --- |
+| GETs, uniform keys | 34 MiB | 4.97 → 0.38 | 13.3× | 3.49 → 0.27 | 12.9× |
+| | 272 MiB | 5.81 → 0.38 | 15.5× | 3.85 → 0.27 | 14.2× |
+| GETs, skewed keys | 34 MiB | 6.51 → 0.38 | 17.1× | 4.44 → 0.33 | 13.5× |
+| | 272 MiB | 7.41 → 0.38 | 19.6× | 5.02 → 0.33 | 15.3× |
+| 10% writes, uniform | 34 MiB | 5.08 → 0.38 | 13.5× | 3.62 → 0.28 | 12.7× |
+| | 272 MiB | 5.91 → 0.38 | 15.5× | 4.00 → 0.29 | 13.9× |
+| 10% writes, skewed | 34 MiB | 5.31 → 0.38 | 14.0× | 3.99 → 0.30 | 13.4× |
+| | 272 MiB | 6.89 → 0.38 | 18.1× | 4.84 → 0.32 | 15.3× |
+| 50% writes, uniform | 34 MiB | 5.32 → 0.40 | 13.2× | 4.02 → 0.35 | 11.6× |
+| | 272 MiB | 6.19 → 0.40 | 15.4× | 4.44 → 0.35 | 12.8× |
+| 50% writes, skewed | 34 MiB | 5.03 → 0.41 | 12.3× | 4.04 → 0.34 | 11.8× |
+| | 272 MiB | 6.67 → 0.40 | 16.5× | 4.85 → 0.36 | 13.6× |
+| Loading all keys (PUT) | 34 MiB | 4.51 → 0.45 | 10.1× | 3.58 → 0.44 | 8.2× |
+| | 272 MiB | 5.89 → 0.45 | 13.1× | 3.82 → 0.43 | 8.8× |
+
+- **Writes cost S2 little:** with half the operations writes it takes 7–8% longer than for
+  GETs alone beside Rocket, 5–28% beside NaxRiscv.
+- **No handover.** S1 is about as fast for GETs alone (0.39–0.40 us beside Rocket), but
+  after every change of the 272 MiB table `walk_clean.v` needs 1.5 s (1.85 s with
+  NaxRiscv). S2 pays once, at the start: 1.8 s (2.1 s) to empty the buckets and write the
+  CPU's cache back.
+- **The table's size does not matter to S2**; the software is slower on the larger one.
+
+### A much cheaper handover
+Measuring this showed that the 1.5–1.9 s are not needed. The CPU's data cache holds only
+16 KiB. If the CPU reads several times that much of other memory, everything else is
+pushed out of the cache, and changed lines go to DRAM. The time then depends on the
+cache, not on the table. Beside NaxRiscv, on a table of 8.5 MiB (`kvstore -c 3 18`): the
+CPU changes 128 values, hands over, and S1 looks them up, 100 times:
+
+| Handover | Time | Old values seen |
+| --- | --- | --- |
+| None (does the check notice?) | – | 7,018 of 12,800 |
+| Reading 8 KiB | 0.09 ms | 3,236 |
+| Reading 16 KiB | 0.19 ms | 0 |
+| Reading 64 KiB | 0.55 ms | 0 |
+| Reading 512 KiB | 4.1 ms | 0 |
+| `walk_clean.v` | 45 ms | 0 of 384 |
+
+- **A trap:** in the first version the loop read its own pointer from memory in each step,
+  and 10–49 old values were left after 16 to 256 KiB. A cache that evicts by pseudo-LRU
+  never evicts the neighbour of a line that is in use all the time. The loop must touch
+  no other memory.
+- **With an L2 it takes much more than the cache's size.** The same check with a 512 KiB
+  L2 under the L1: reading 512 KiB leaves 18% of the changed values old, 1 MiB 1.3%,
+  2 MiB 1 of 12,800, and 4 MiB (21 ms) none of 25,600.
+- **Not proven in general.** It rests on how the cache chooses what to evict. Rocket
+  chooses at random, and it has not been tried there. The speedups above and in the
+  sections before are with `walk_clean.v`.
+- It makes S1 a better opponent for S2: what remains of S2's lead is that it writes, too.
+
+### How it was checked
+- `tools/test-kv-board.py`: random operations one by one and in batches against a plain
+  key-value model, with models of LiteDRAM's ports and of the lists' memory, in 12
+  configurations; all 23 planted faults are noticed.
+- On the board all 12 checksums equal the host's beside both cores. A long run of S2 alone
+  (`kvstore -s 15 20`), about 72 million operations on each, also gave the host's checksums.
+
+### Size
+| | LUT | of which S2 | S1 | Setup slack |
+| --- | --- | --- | --- | --- |
+| Rocket, S1 and S2 | 57,280 | 13,456 | 4,252 | 0.58 ns |
+| NaxRiscv, S1 and S2 | 50,217 | 13,080 | 4,206 | 0.97 ns |
+
+S2 is about three times as large as S1. The design has not been made small. The results
+are from these two bitstreams. The RTL has since got a second set of batch registers, for
+two cores; with one set in use every simulation takes the same cycles as before.
+
+### Limits of S2
+- **Freed nodes leak.** The walker remembers 1,024 of them; beyond that a deleted node's
+  32 bytes are lost until the table is loaded again. In one round of the mixes that was
+  about 81,000 nodes on the small table and 96,000 on the large one. Spare room at the
+  end of the table took them up. A real store needs a list of free nodes in DRAM.
+- **The best software may be a little better than here.** For GETs alone, `bench/sweep.c`
+  has methods up to about 11% faster than the best of these four.
+- **Given to S2 in batches.** One operation at a time through the registers works in
+  simulation; on the board it was not measured. Writing the list of operations is not
+  counted, for S2 or for the software, and the software's bucket numbers are given to it.
+- **Still physical addresses.** The program finds them itself, as root. The CPU needs none
+  for the table's contents, but a driver that hides them has not been written.
+- 32-bit keys and values, a table of fixed size, one program at a time.
+
+Raw data: `results/board-kv.txt`.
 
 ## The wrong GETs
 
@@ -486,6 +601,7 @@ What is needed outside this repository:
 | Step | Command | Time |
 | --- | --- | --- |
 | Simulation of the board walker, including 29 planted faults | `tools/test-walker-board.py` | 2 minutes |
+| Simulation of S2 for the board, including 23 planted faults | `tools/test-kv-board.py` | half a minute |
 | Bitstream | `tools/rocket-soc.sh` | ±14 minutes |
 | NaxRiscv bitstream | `CPU=naxriscv SOC=nax tools/rocket-soc.sh`; 8 misses: `SOC=nax8` and `CPU_ARGS="--scala-file gen.scala --scala-file $PWD/fpga/rocket/nax-refill8.scala"` | ±10 minutes |
 | Simulation of NaxRiscv with its DMA port | `SOC=nax tools/test-nax-dma.sh` | half a minute |
@@ -496,6 +612,7 @@ What is needed outside this repository:
 | Sweep of size, chains, batches (on the board) | `echo 16 > /proc/sys/vm/nr_hugepages; /root/bench/sweep 12` | 1 minute |
 | Embedding and chains (on the board) | `/root/bench/sweep 12 ef`, `/root/bench/sweep 12 lm` | 2 minutes |
 | Large tables (on the board) | build with `PROGS=sweepbig tools/build-bench-linux.sh` and send it; `echo 190 > /proc/sys/vm/nr_hugepages` right after boot; `sweepbig 2` | 16 minutes on Rocket, 12 on NaxRiscv |
+| S2 against software (on the board) | bitstreams `SOC=kv tools/rocket-soc.sh` and `CPU=naxriscv SOC=naxkv tools/rocket-soc.sh`; build with `PROGS=kvstore tools/build-bench-linux.sh` and send it; 190 huge pages as above; `kvstore -h 2` | 8 minutes on Rocket; `kvstore -s 15 20` 2 minutes. `-h` hands over with `walk_clean.v`, as in the results; without it by reading 512 KiB |
 | Long tests on the board | `/root/bench/walkstress 15`, `/root/bench/cleandiag 700 hp` | 1–2 minutes |
 
 These steps were tried from start to finish on 21 December 2026, except generating

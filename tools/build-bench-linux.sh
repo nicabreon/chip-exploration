@@ -32,6 +32,11 @@ for p in $PROGS; do
         gcc -O2 -DHOST -o "$OUT/$p.host" bench/sweep.c
         "$OUT/$p.host" >"$OUT/$p.expect"
         echo "$p: $(grep -c ^SW "$OUT/$p.expect") points"; continue ;;
+    kvstore)                           # GET, PUT, DELETE on tables up to 272 MiB, S2 against software
+        $CC $CFLAGS -Wall -pthread -o "$OUT/$p" bench/kvstore.c
+        gcc -O2 -Wall -DHOST -pthread -o "$OUT/$p.host" bench/kvstore.c
+        { "$OUT/$p.host"; "$OUT/$p.host" -t 2; } >"$OUT/$p.expect"
+        echo "$p: $(grep -c ^SW "$OUT/$p.expect") points"; continue ;;
     sweepbig)                          # tables up to 272 MiB; also sweepbig.pc, timed on this PC
         $CC $CFLAGS -DBIG -o "$OUT/$p" bench/sweep.c
         gcc -O2 -DHOST -DBIG -o "$OUT/$p.host" bench/sweep.c

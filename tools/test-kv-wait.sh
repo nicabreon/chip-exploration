@@ -30,7 +30,7 @@ plant() {   # name, file, from, to
     if cmp -s "$2" "$OUT/$1.v"; then echo "fault $1 not planted"; exit 1; fi
 }
 plant wdrop $K 'if (d_req \&\& !d_ready) begin' 'if (1'"'"'b0) begin'
-plant early $K 'else if (d_posted) done' 'else if (d_req \&\& d_ready \&\& d_we \&\& d_nc) done'
+plant early $K 'if (d_posted) begin' 'if (d_req \&\& d_ready \&\& d_we \&\& d_nc) begin'
 plant noclash $K '(s_wr || ctyp\[k\] != GET)) s_clash = 1'"'"'b1;' '(s_wr || ctyp[k] != GET)) s_clash = 1'"'"'b0;'
 plant cdrop $W 'w_ready = !d_req || d_ready;' 'w_ready = 1'"'"'b1;'
 plant nowt $W 'if (here \&\& !(f_keep \&\& f_idx == idx))' 'if (1'"'"'b0)'
