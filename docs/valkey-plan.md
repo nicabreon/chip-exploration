@@ -1,6 +1,7 @@
 # Plan: does the walker help a real program?
 
-**Status: a plan (2026-12-23). Nothing here has been built or measured.**
+**Status (2026-12-23): step 1 is done. S2 as planned below would make Valkey at most
+1.07–1.24× as fast, so steps 2 to 4 are not started; see the result of step 1.**
 
 Every speedup in this repository so far comes from programs written here. The question
 now is whether a program that people really use gets faster when S2, the walker that
@@ -72,6 +73,66 @@ down, and measure one that searches more, such as a database's hash join.
 The PC is the favourable case. On the board the CPU runs at 50 MHz, so DRAM is near in
 clock cycles and the share is probably smaller. It is therefore measured again on the
 board, with Valkey unchanged, before step 3.
+
+#### Result (measured on the PC, 2026-12-23)
+
+Intel Core Ultra 7 255H under WSL2, Valkey 9.2.2 built with `-O3`, network over loopback,
+48 connections, every answer checked. Data: 5 million sessions (1.4 GiB, JSON of about 190
+bytes), 1.5 million cache entries (1.6 GiB, about 930 bytes), 10 million counters (1.0
+GiB). Shares of the main thread's time in the **unchanged** server, found by sampling
+(`tools/valkey-sample.py`), uniform keys:
+
+| Workload | Commands at once, I/O threads | Kernel (network) | Hash and table | Entry | Finding the key | Value prefetched | Limit for S2 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Sessions | 1, none | 62% | 8% | 12% | 20% | 0% | 1.09× |
+| Sessions | 16, none | 30% | 9% | 11% | 20% | 3% | 1.10× |
+| Sessions | 16, `io-threads 4` | 0% | 13% | 16% | 29% | 8% | 1.15× |
+| Cache | 1, none | 60% | 7% | 11% | 18% | 0% | 1.07× |
+| Cache | 16, none | 32% | 7% | 10% | 17% | 4% | 1.08× |
+| Cache | 16, `io-threads 4` | 0% | 10% | 13% | 23% | 11% | 1.11× |
+| Limiter | 1, none | 62% | 11% | 13% | 23% | 0% | 1.12× |
+| Limiter | 16, none | 33% | 12% | 14% | 26% | 0% | 1.13× |
+| Limiter | 16, `io-threads 4` | 1% | 19% | 21% | 40% | 0% | 1.23× |
+
+"Hash and table" is what S2 would take over. "Entry" is bringing the entry into the CPU's
+cache and comparing the key; the CPU needs the entry anyway, for the value and lifetime.
+"Limit" is the server's speedup if S2 took no time at all. Skewed keys give nearly the same
+shares with 16 commands and four I/O threads (S2's limit 1.15–1.24×).
+
+**The gate is passed to the letter, and it was the wrong gate.** Finding the key takes 40%
+in the limiter, above the 30% asked for. But the gate counted the entry, which S2 as
+planned leaves to the CPU. What is left for S2 is 7–19%. With S2 three times as fast as the
+software, the best case becomes 1.15×, below the 1.2× that step 4 asks for.
+
+What we read from it:
+
+- **One command at a time, the network is the cost:** about 60% of the time is in the
+  kernel. No walker helps there.
+- **Valkey's own work has paid off.** With its table of 64-byte buckets, most of the wait
+  for memory is no longer the table but the entry and the value: 23–25% of the time against
+  10–13% for hash and table (sessions and cache, 16 commands, four I/O threads).
+- **A walker that also brought the entry and the value into the CPU's cache** would have
+  35–40% of the time to work on (limits 1.5–1.7×, with I/O threads and 16 commands). That is
+  another design than S2, and it was not simulated.
+- **Huge pages alone give about as much as S2 could.** With 2 MiB pages from the allocator,
+  the unchanged server is 13% faster, without I/O threads and with four
+  (`tools/valkey-hugepages.sh`; medians of three; 14% and 11% in an earlier run). Any comparison must use them.
+
+How far to trust it: a second method, cycle counters inside the server
+(`tools/valkey-share.py`), agrees where the two can be compared. Finding the key and
+prefetching the value together, sessions and cache: 19–35% there and 18–37% here, within 4
+points for each setting. The limiter with four I/O threads differs more. With 16 commands
+it is 47% (43–47%) against 40%; the counters slow the server by 25% there. With one it is
+30% against 24%; the counters leave out the time spent spinning, the samples do not. A first version of the
+counters did not wait for loads to finish and showed 6% where 21% is right.
+
+Limits: one PC, under a virtual machine, which makes page walks dearer (that favours huge
+pages and puts more on the prefetches); loopback in place of a network card; every key
+exists; commands of one kind in fixed proportions. Energy was not measured.
+
+**Next, as the gate says for this case:** measure a program that searches more, such as a
+database's hash join, with the same sampler and before building anything. Here the gate is
+the share S2 itself would take over: at least 40%.
 
 ### 2. Is S2 fast enough in small batches? (board, today's bitstream)
 

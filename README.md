@@ -53,8 +53,9 @@ It does not yet reuse the memory of most deleted entries.
 - **The energy finding** (steps 1–4): [docs/report.md](docs/report.md), "What costs
   energy is deciding, not moving data".
 - **The walker on the board** (step 6): [docs/walker-board.md](docs/walker-board.md).
-- **What comes next:** [docs/valkey-plan.md](docs/valkey-plan.md), a plan to test the
-  walker in a real program (Valkey, a fork of Redis), with the results that would stop it.
+- **In a real program:** [docs/valkey-plan.md](docs/valkey-plan.md). Measured first in
+  Valkey, a fork of Redis: the part the walker could take over is only 7–19% of the
+  server's time, so it could make it at most 1.07–1.24× as fast. Not built for that reason.
 - **How to check every number:** [VERIFY.md](VERIFY.md); the outputs the tools gave
   here are in [results/](results/).
 

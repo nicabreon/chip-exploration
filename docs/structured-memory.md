@@ -786,4 +786,5 @@ lines), against the same best software:
    its cache.
 6. Sensitivity tests: latency 50, 100, 150 ns, data size, and key skew. (The clock,
    which is latency in cycles, and the MSHRs and AMAC slots: step 7.)
-7. S2 in a real program, Valkey: planned in `docs/valkey-plan.md`.
+7. S2 in a real program: in Valkey it could take over only 7–19% of the time, too little
+   to build it (`docs/valkey-plan.md`). Next to measure: a database's hash join.
