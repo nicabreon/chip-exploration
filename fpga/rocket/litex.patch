@@ -1,3 +1,36 @@
+diff --git a/litex/soc/cores/cpu/naxriscv/crt0.S b/litex/soc/cores/cpu/naxriscv/crt0.S
+index 2dbe230d9..fd7821823 100644
+--- a/litex/soc/cores/cpu/naxriscv/crt0.S
++++ b/litex/soc/cores/cpu/naxriscv/crt0.S
+@@ -15,10 +15,12 @@
+ #if __riscv_xlen == 64
+ #define STORE sd
+ #define LOAD ld
++#define LOADU lwu
+ #define WORD 8
+ #else
+ #define STORE sw
+ #define LOAD lw
++#define LOADU lw
+ #define WORD 4
+ #endif
+ 
+@@ -93,10 +95,11 @@ smp_slave:
+   fence r, r
+ 
+   .word(0x100F) //i$ flush
+-  lw x10, smp_lottery_args
+-  lw x11, smp_lottery_args+4
+-  lw x12, smp_lottery_args+8
+-  lw x13, smp_lottery_target
++  // unsigned: an address from 0x80000000 up must not be sign-extended on RV64
++  LOADU x10, smp_lottery_args
++  LOADU x11, smp_lottery_args+4
++  LOADU x12, smp_lottery_args+8
++  LOADU x13, smp_lottery_target
+   jr x13
+ 
+ 
 diff --git a/litex/soc/cores/cpu/rocket/core.py b/litex/soc/cores/cpu/rocket/core.py
 index b1e322b83..b85240206 100644
 --- a/litex/soc/cores/cpu/rocket/core.py

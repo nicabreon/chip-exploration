@@ -497,22 +497,65 @@ CPU changes 128 values, hands over, and S1 looks them up, 100 times:
   sections before are with `walk_clean.v`.
 - It makes S1 a better opponent for S2: what remains of S2's lead is that it writes, too.
 
+### Two cores
+The comparison so far is with one core. The same with two NaxRiscv cores, each with
+16 KiB instruction and data caches and up to 8 data misses waited for, and one shared L2
+of 512 KiB, all at 50 MHz. The keys are divided between the cores, so the software needs
+no locks; both cores give their operations to the same S2. Millions of operations per
+second, all cores together, mean of 2 runs, 2026-12-23 ("S2 over 1 core" is with S2 used
+by that one core):
+
+| Work | Table | Software, 1 core | Software, 2 cores | S2, used by 2 cores | S2 over 1 core | S2 over 2 cores |
+| --- | --- | --- | --- | --- | --- | --- |
+| GETs, uniform keys | 34 MiB | 0.31 | 0.58 | 3.85 | 12.4× | 6.7× |
+| | 272 MiB | 0.28 | 0.56 | 3.84 | 13.7× | 6.8× |
+| GETs, skewed keys | 34 MiB | 0.28 | 0.52 | 3.08 | 11.1× | 5.9× |
+| | 272 MiB | 0.23 | 0.45 | 3.06 | 13.4× | 6.8× |
+| 10% writes, uniform keys | 34 MiB | 0.30 | 0.56 | 3.65 | 12.0× | 6.5× |
+| | 272 MiB | 0.27 | 0.54 | 3.65 | 13.3× | 6.7× |
+| 10% writes, skewed keys | 34 MiB | 0.30 | 0.58 | 3.55 | 11.6× | 6.2× |
+| | 272 MiB | 0.24 | 0.48 | 3.24 | 13.4× | 6.8× |
+| 50% writes, uniform keys | 34 MiB | 0.28 | 0.51 | 3.13 | 11.2× | 6.1× |
+| | 272 MiB | 0.25 | 0.49 | 3.12 | 12.3× | 6.3× |
+| 50% writes, skewed keys | 34 MiB | 0.30 | 0.60 | 3.25 | 10.6× | 5.4× |
+| | 272 MiB | 0.24 | 0.48 | 3.00 | 12.3× | 6.3× |
+
+- **S2's lead halves:** 10.6–13.7× over one core, 5.4–6.8× over two. The software gains
+  1.8–2.0× from the second core; S2 gains nothing, because one core already keeps its 8
+  operations busy. Its two sets of batch registers let both cores hand in work, but the
+  batches run one after another.
+- **For its size S2 still does much more:** 14,245 LUT, against 26,100 for one of the two
+  cores with its L1 caches.
+- **The L2 helps the software little:** the tables are 68 and 544 times as large.
+- AMAC is slower than the plain loop here, probably because an out-of-order core already
+  waits for several misses at once and AMAC adds instructions.
+- The table is handed over by reading 8 MiB of other memory, 41 ms (see above).
+  `walk_clean.v` is not enough by itself: a coherent read may be answered by the L2
+  without the line going to DRAM.
+- S1 alone (GETs) was measured with one core only: as fast as S2.
+- **The second core did not start at first.** LiteX's start code loads its jump address
+  with a sign, so 0x80000000 became 0xffffffff80000000. `fpga/rocket/litex.patch` has the
+  fix.
+
 ### How it was checked
 - `tools/test-kv-board.py`: random operations one by one and in batches against a plain
   key-value model, with models of LiteDRAM's ports and of the lists' memory, in 12
   configurations; all 23 planted faults are noticed.
 - On the board all 12 checksums equal the host's beside both cores. A long run of S2 alone
   (`kvstore -s 15 20`), about 72 million operations on each, also gave the host's checksums.
+- With two cores: all 24 checksums (one and two cores) equal the host's, also in a long
+  run of S2 alone (`kvstore -t 2 -d 8192 -s 15 20`).
 
 ### Size
 | | LUT | of which S2 | S1 | Setup slack |
 | --- | --- | --- | --- | --- |
 | Rocket, S1 and S2 | 57,280 | 13,456 | 4,252 | 0.58 ns |
 | NaxRiscv, S1 and S2 | 50,217 | 13,080 | 4,206 | 0.97 ns |
+| Two NaxRiscv and an L2, S1 and S2 | 79,557 | 14,245 | 4,064 | 0.11 ns |
 
-S2 is about three times as large as S1. The design has not been made small. The results
-are from these two bitstreams. The RTL has since got a second set of batch registers, for
-two cores; with one set in use every simulation takes the same cycles as before.
+S2 is about three times as large as S1. The design has not been made small. The first two
+bitstreams are from before the second set of batch registers, for the second core; with
+one set in use every simulation takes the same cycles as before.
 
 ### Limits of S2
 - **Freed nodes leak.** The walker remembers 1,024 of them; beyond that a deleted node's
@@ -528,7 +571,7 @@ two cores; with one set in use every simulation takes the same cycles as before.
   for the table's contents, but a driver that hides them has not been written.
 - 32-bit keys and values, a table of fixed size, one program at a time.
 
-Raw data: `results/board-kv.txt`.
+Raw data: `results/board-kv.txt`, two cores `results/board-kv2.txt`.
 
 ## The wrong GETs
 
@@ -613,6 +656,7 @@ What is needed outside this repository:
 | Embedding and chains (on the board) | `/root/bench/sweep 12 ef`, `/root/bench/sweep 12 lm` | 2 minutes |
 | Large tables (on the board) | build with `PROGS=sweepbig tools/build-bench-linux.sh` and send it; `echo 190 > /proc/sys/vm/nr_hugepages` right after boot; `sweepbig 2` | 16 minutes on Rocket, 12 on NaxRiscv |
 | S2 against software (on the board) | bitstreams `SOC=kv tools/rocket-soc.sh` and `CPU=naxriscv SOC=naxkv tools/rocket-soc.sh`; build with `PROGS=kvstore tools/build-bench-linux.sh` and send it; 190 huge pages as above; `kvstore -h 2` | 8 minutes on Rocket; `kvstore -s 15 20` 2 minutes. `-h` hands over with `walk_clean.v`, as in the results; without it by reading 512 KiB |
+| The same with two cores (on the board) | bitstream `CPU=naxriscv SOC=nax2 CPU_ARGS="--cpu-count 2 --l2-bytes 524288 --l2-ways 8 --scala-file gen.scala --scala-file $PWD/fpga/rocket/nax-refill8.scala" tools/rocket-soc.sh`; boot with `images-nax2` (`tools/rocket-linux.sh`); `kvstore -t 2 -d 8192` and `kvstore -t 1 -d 8192` | 6 minutes each |
 | Long tests on the board | `/root/bench/walkstress 15`, `/root/bench/cleandiag 700 hp` | 1–2 minutes |
 
 These steps were tried from start to finish on 21 December 2026, except generating

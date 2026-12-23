@@ -26,6 +26,7 @@ step() { echo "[rocket-soc $(date +%H:%M:%S)] $*"; }
 step "1/4 generate"
 mkdir -p "$R"
 DTS=fpga/rocket/$CPU.dts
+case "$CPU ${CPU_ARGS:-}" in *"--cpu-count 2"*) DTS=fpga/rocket/nax2.dts ;; esac
 case $CPU in
 rocket) ARGS="--cpu-variant linuxnb --cpu-num-cores 1 --cpu-mem-width 2" ;;
 # no L2, as Rocket: walk_clean.v only sees what leaves the last cache

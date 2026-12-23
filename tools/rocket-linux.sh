@@ -6,7 +6,8 @@
 # the staging folder %TEMP%/litex-rocket/images, compared with the build.
 # images-nax/ is the same for the SoC with NaxRiscv: the same kernel and
 # programs, only OpenSBI with fpga/rocket/naxriscv.dts in it differs.
-# NAX_ONLY=1: only OpenSBI for images-nax/, from an earlier full run.
+# images-nax2/ is that for two cores and an L2 (nax2.dts).
+# NAX_ONLY=1: only OpenSBI for images-nax*/, from an earlier full run.
 # Env: LITEX (default ~/litex, holds buildroot/), BR (default
 # $LITEX/br-rocket: Buildroot's output), PROGS, STAGE.
 # A first build takes long (cross compiler and kernel), a rebuild a minute or
@@ -26,17 +27,17 @@ export PROGS
 step() { echo "[rocket-linux $(date +%H:%M:%S)] $*"; }
 br() { make -C "$LITEX/buildroot" O="$BR/output" "$@"; }
 
-nax() {
-    dtc -q -I dts -O dtb -o "$BR/naxriscv.dtb" fpga/rocket/naxriscv.dts
-    make -C "$(ls -d "$BR"/output/build/opensbi-*/)" O="$BR/opensbi-nax" PLATFORM=generic PLATFORM_RISCV_XLEN=64 \
-        CROSS_COMPILE="$BR/output/host/bin/riscv64-buildroot-linux-musl-" FW_FDT_PATH="$BR/naxriscv.dtb" \
-        FW_PIC=y -j8 >"$BR/opensbi-nax.log" 2>&1 || { tail -20 "$BR/opensbi-nax.log"; exit 1; }
-    mkdir -p "$STAGE/images-nax"
-    cp "$BR/opensbi-nax/platform/generic/firmware/fw_jump.bin" "$BR/output/images/Image" fpga/rocket/boot.json "$STAGE/images-nax/"
-    cmp "$BR/output/images/Image" "$STAGE/images-nax/Image"
-    ls -la --time-style=+%H:%M "$STAGE/images-nax"
+nax() {   # device tree, folder
+    dtc -q -I dts -O dtb -o "$BR/$1.dtb" fpga/rocket/$1.dts
+    make -C "$(ls -d "$BR"/output/build/opensbi-*/)" O="$BR/opensbi-$2" PLATFORM=generic PLATFORM_RISCV_XLEN=64 \
+        CROSS_COMPILE="$BR/output/host/bin/riscv64-buildroot-linux-musl-" FW_FDT_PATH="$BR/$1.dtb" \
+        FW_PIC=y -j8 >"$BR/opensbi-$2.log" 2>&1 || { tail -20 "$BR/opensbi-$2.log"; exit 1; }
+    mkdir -p "$STAGE/images-$2"
+    cp "$BR/opensbi-$2/platform/generic/firmware/fw_jump.bin" "$BR/output/images/Image" fpga/rocket/boot.json "$STAGE/images-$2/"
+    cmp "$BR/output/images/Image" "$STAGE/images-$2/Image"
+    ls -la --time-style=+%H:%M "$STAGE/images-$2"
 }
-[ -z "${NAX_ONLY:-}" ] || { step "OpenSBI for NaxRiscv"; nax; exit 0; }
+[ -z "${NAX_ONLY:-}" ] || { step "OpenSBI for NaxRiscv"; nax naxriscv nax; nax nax2 nax2; exit 0; }
 
 step "1/4 configuration"
 mkdir -p "$BR/overlay/root/bench"
@@ -62,5 +63,6 @@ for f in Image fw_jump.bin; do
 done
 cp fpga/rocket/boot.json "$STAGE/images/"
 ls -la --time-style=+%H:%M "$STAGE/images"
-nax
+nax naxriscv nax
+nax nax2 nax2
 step "done"
