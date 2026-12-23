@@ -12,11 +12,11 @@
 // At the end the table in DRAM is walked and compared with the model, and the
 // memory around it must be unchanged. With FS = 4 instead: a table that fills
 // up and more freed nodes than the stack holds.
-// +seed=N +rounds=N +ops=N; KEYS, NB, FS, FSW, C, CW, QA by -P.
+// +seed=N +rounds=N +ops=N; KEYS, NB, FS, FSW, C, CW, QA, NLW by -P.
 // Prints one line, "PASS ..." or "FAIL ...".
 `timescale 1ns/1ps
 module tb_kv_litedram;
-    parameter KEYS = 200, NB = 64, FS = 1024, FSW = 10, C = 8, CW = 3, QA = 4;
+    parameter KEYS = 200, NB = 64, FS = 1024, FSW = 10, C = 8, CW = 3, QA = 4, NLW = 2;
     localparam [31:0] BASE = 32'h80000000, CB = 32'h90000000;
     localparam BUCK = 1024, NODE = 4096, N = 500;     // word offsets: buckets, node 0
     localparam LIST = 64, RESL = 3072;                // word offsets in the AXI memory, set 1: 4096 on
@@ -44,13 +44,13 @@ module tb_kv_litedram;
     wire [5:0]  in_flight;
     wire        ar_valid, r_ready, aw_valid, w_valid, w_last, b_ready;
     wire [31:0] ar_addr, aw_addr;
-    wire [1:0]  ar_id;
+    wire [NLW-1:0] ar_id;
     wire [63:0] w_data;
     wire [7:0]  w_strb;
     reg         ar_ready = 0, r_valid = 0, aw_ready = 0, w_ready = 0, b_valid = 0;
     reg  [63:0] r_data;
-    reg  [1:0]  r_id;
-    kv_litedram #(.C(C), .CW(CW), .FS(FS), .FSW(FSW), .QA(QA)) dut (
+    reg  [NLW-1:0] r_id;
+    kv_litedram #(.C(C), .CW(CW), .FS(FS), .FSW(FSW), .QA(QA), .NLW(NLW)) dut (
         .clk(clk), .rst(rst),
         .wb_adr(wb_adr), .wb_dat_w(wb_dat_w), .wb_dat_r(wb_dat_r),
         .wb_cyc(wb_cyc), .wb_stb(wb_stb), .wb_we(wb_we), .wb_ack(wb_ack),
@@ -125,14 +125,15 @@ module tb_kv_litedram;
 
     // ------------------------------------------------ AXI memory
     reg [31:0] cm [0:8191];
-    reg        l_v [0:3];
-    integer    l_t [0:3], l_b [0:3], j, s, bi;
-    reg [31:0] l_a [0:3];
+    localparam NL = 1 << NLW;
+    reg        l_v [0:NL-1];
+    integer    l_t [0:NL-1], l_b [0:NL-1], j, s, bi;
+    reg [31:0] l_a [0:NL-1];
     integer    aw_h = 0, aw_t = 0, w_cnt = 0;
     reg [31:0] aw_q [0:7];
     reg [63:0] wq_d [0:63];
     reg [7:0]  wq_s [0:63];
-    initial for (j = 0; j < 4; j = j + 1) begin l_v[j] = 0; l_b[j] = 0; end
+    initial for (j = 0; j < NL; j = j + 1) begin l_v[j] = 0; l_b[j] = 0; end
     always @(posedge clk) begin
         ar_ready <= (rnd(0) & 3) != 0;
         aw_ready <= (rnd(0) & 3) == 0;
@@ -147,8 +148,8 @@ module tb_kv_litedram;
             l_a[ar_id] = ar_addr - CB;
             l_t[ar_id] = now + 10 + (rnd(0) & 63);
         end
-        s = rnd(0) & 3;
-        for (j = 0; j < 4; j = j + 1) if (!l_v[s] || l_t[s] > now) s = (s + 1) & 3;
+        s = rnd(0) & (NL - 1);
+        for (j = 0; j < NL; j = j + 1) if (!l_v[s] || l_t[s] > now) s = (s + 1) & (NL - 1);
         if (l_v[s] && l_t[s] <= now && (rnd(0) & 7) != 0) begin
             r_valid <= 1'b1;
             r_id <= s;

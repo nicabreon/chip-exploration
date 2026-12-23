@@ -66,8 +66,8 @@
 // more in a register before it, so it reaches the queue 3 cycles later than
 // with a hash in one cycle.
 //
-// DRAM side: ids are 32 + slot (slot < C: a context; C to C + NL - 1: a
-// reader of the operation list), 6 bits; writes carry no id. Requests wait in
+// DRAM side: ids are 2^IW + slot (slot < C: a context; C to C + NL - 1: a
+// reader of the operation list), IW + 1 bits; writes carry no id. Requests wait in
 // a queue (OQ) and leave one a cycle, in order; the first of a cycle leaves
 // at once when the queue is empty.
 // The controller may refuse: a request is taken in a cycle with d_req and
@@ -90,7 +90,8 @@ module kv_walker #(
     parameter CW = 3,              // log2(C)
     parameter QD = 16,             // request and result queue depth
     parameter QW = 4,              // log2(QD)
-    parameter NL = 4,              // lines of the operation list in flight (C + NL <= 32)
+    parameter IW = 5,              // log2 of the slots (C + NL <= 2^IW)
+    parameter NL = 4,              // lines of the operation list in flight
     parameter FS = 256,            // freed nodes kept for reuse
     parameter FSW = 8,             // log2(FS)
     parameter LB = 8,              // result lines being gathered
@@ -115,11 +116,11 @@ module kv_walker #(
     output reg  [31:0]  d_addr,
     output reg  [511:0] d_wdata,
     output reg  [15:0]  d_wmask,
-    output reg  [5:0]   d_id,
+    output reg  [IW:0]  d_id,
     output reg  [1:0]   d_beat,
     input  wire         d_posted,
     input  wire         d_rvalid,
-    input  wire [5:0]   d_rid,
+    input  wire [IW:0]  d_rid,
     input  wire [511:0] d_rdata
 );
     localparam GET = 2'd0, PUT = 2'd1, DEL = 2'd2;
@@ -225,8 +226,8 @@ module kv_walker #(
     wire        g_who = s_wait == 0 ? g_set : s_wait[!b_set] ? !b_set : b_set;
 
     // ------------------------------------------------ a line arrives
-    wire          r_any = d_rvalid & d_rid[5];
-    wire [4:0]    rslot = d_rid[4:0];
+    wire          r_any = d_rvalid & d_rid[IW];
+    wire [IW-1:0] rslot = d_rid[IW-1:0];
     wire          r_mine = r_any && rslot < C;
     wire [CW-1:0] rc = rslot[CW-1:0];
     wire [31:0]   ra = caddr[rc];
@@ -316,16 +317,16 @@ module kv_walker #(
     wire [31:0]   n_a0 = r_follow ? r_naddr : r_upd ? ra + (val_w << 2) : r_del ? cprev[rc] : a_addr;
     wire [31:0]   n_d0 = r_upd ? cval[rc] : r_del ? w_next : ckey[rc];
     wire [2:0]    n_n = n_v[0] + n_v[1] + n_v[2] + n_v[3] + n_v[4];
-    localparam    RWD = 32 + 32 + 32 + 32 + 2 + 5 +      // address, key or word, value, head; write, insert; id
+    localparam    RWD = 32 + 32 + 32 + 32 + 2 + IW +      // address, key or word, value, head; write, insert; id
                         32 + 32 +                        // address, node + 1
-                        32 + 5 + 32 + 5 +                // two reads: address, id
+                        32 + IW + 32 + IW +              // two reads: address, id
                         32 + 16 + 512;                   // address, mask, results
     wire [RWD-1:0] n_row = {n_a0, n_d0, cval[rc], r_head, !r_follow, r_ins, rslot,
                             cbaddr[rc], a_node + 32'd1,
-                            s_addr, {{(5-CW){1'b0}}, c_free},
+                            s_addr, {{(IW-CW){1'b0}}, c_free},
                             b_list + (b_rq_line << 6), b_lid,
                             b_res + (f_line << 6), f_want, lb_data[f_i]};
-    wire [4:0]    b_lid = C + b_rs;
+    wire [IW-1:0] b_lid = C + b_rs;
     // a row of the queue: these, and which of them are requests still to send
     reg [RWD-1:0] oq_row [0:OQ-1];
     reg [4:0]     oq_v [0:OQ-1];
@@ -340,15 +341,15 @@ module kv_walker #(
     // the request it stands for
     wire [31:0]   x_a0, x_d0, x_val, x_head, x_a1, x_d1, x_a2, x_a3, x_a4;
     wire          x_we, x_ins;
-    wire [4:0]    x_id0, x_id2, x_id3;
+    wire [IW-1:0] x_id0, x_id2, x_id3;
     wire [15:0]   x_mask;
     wire [511:0]  x_res;
     assign {x_a0, x_d0, x_val, x_head, x_we, x_ins, x_id0, x_a1, x_d1, x_a2, x_id2, x_a3, x_id3,
             x_a4, x_mask, x_res} = oq_any ? oq_row[oq_h[OQW-1:0]] : n_row;
     wire [31:0]   x_addr = (x_a0 & {32{o_pick[0]}}) | (x_a1 & {32{o_pick[1]}}) | (x_a2 & {32{o_pick[2]}}) |
                            (x_a3 & {32{o_pick[3]}}) | (x_a4 & {32{o_pick[4]}});
-    wire [5:0]    x_id = o_pick[0] && !x_we ? {1'b1, x_id0} : o_pick[2] ? {1'b1, x_id2} :
-                         o_pick[3] ? {1'b1, x_id3} : 6'd0;
+    wire [IW:0]   x_id = o_pick[0] && !x_we ? {1'b1, x_id0} : o_pick[2] ? {1'b1, x_id2} :
+                         o_pick[3] ? {1'b1, x_id3} : {(IW+1){1'b0}};
     reg [511:0]   x_wd;                              // its data and mask
     reg [15:0]    x_wm;
     always @(*) begin
@@ -603,6 +604,10 @@ module kv_walker #(
 `ifndef SYNTHESIS
     initial if (OQ < 3 * C + NL + LB) begin
         $display("kv_walker: OQ must be at least %0d", 3 * C + NL + LB);
+        $finish;
+    end
+    initial if (C + NL > (1 << IW) || C > (1 << CW)) begin
+        $display("kv_walker: IW or CW is too small");
         $finish;
     end
     always @(posedge clk) if (!rst && oq_n + n_n > OQ) begin

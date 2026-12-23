@@ -537,10 +537,62 @@ by that one core):
   with a sign, so 0x80000000 became 0xffffffff80000000. `fpga/rocket/litex.patch` has the
   fix.
 
+### More operations at once (simulated)
+S2 on the board keeps 8 operations under way, each waiting for DRAM most of the time.
+Would 16 or 32 be faster? `tools/sweep-kv-board.py` simulates the board's S2 on
+LiteDRAM's own controller and a model of the board's DDR3, on a table of 2^18 keys.
+Millions of operations per second at 50 MHz, 2026-12-23:
+
+| Work | Board, 8 | Simulated, 8 | 16 | 32 | 16, short refresh | 16, short refresh and row wait |
+| --- | --- | --- | --- | --- | --- | --- |
+| GETs, uniform keys | 3.88 | 3.96 | 5.14 (1.30×) | 5.12 (1.29×) | 5.75 | 6.96 |
+| GETs, skewed keys | 3.11 | 3.13 | 4.23 (1.35×) | 4.34 (1.39×) | 4.73 | 5.71 |
+| 10% writes, uniform keys | 3.71 | 3.73 | 4.79 (1.29×) | 4.82 (1.29×) | 5.30 | 6.40 |
+| 10% writes, skewed keys | 3.80 | 3.65 | 4.65 (1.27×) | 4.66 (1.28×) | 5.22 | 6.24 |
+| 50% writes, uniform keys | 3.19 | 3.17 | 3.77 (1.19×) | 3.88 (1.22×) | 4.24 | 4.98 |
+| 50% writes, skewed keys | 3.38 | 3.26 | 3.84 (1.18×) | 3.94 (1.21×) | 4.32 | 5.05 |
+
+- **The simulation can be compared with the board:** with 8 operations it is within 4% of
+  it in every mix.
+- **16 operations bring 18–35%, 32 hardly more.** With 32 only 19 to 25 are under way:
+  the rest wait for the list of operations, whose lines come back later as DRAM fills up.
+- **The list must keep up.** All columns here have 8 of its lines in flight; the board
+  has 4. For 8 operations that changes nothing; 16 gain 3–10% from it (4.68 with 4 lines
+  for uniform GETs). The coherent DMA port is a simple model here (a line at least every
+  16 cycles); whether the CPU's own port takes 8 at once has not been tried.
+- **DRAM is the limit, but not its bandwidth.** With 16 operations S2 uses 35–44%
+  of the peak. The time goes to opening rows, about three for each operation, and to
+  refresh.
+- **LiteDRAM waits longer after a refresh than the chip needs.** A 4 Gb chip needs 260 ns.
+  LiteDRAM counts 208 DRAM clocks, which are 260 ns at 800 MHz but 1,040 ns at the board's
+  200 MHz: 13% of all time. The right wait gives S2 11–13% more, also with 8 operations.
+  It would help the CPU too, so S2's lead may grow less than that.
+- **The wait between opening two rows may be too long as well:** 40 ns, where 20 may be
+  enough. With both waits short, 16 operations reach 1.5–1.8× the simulated 8 of today
+  and 32 up to 2.0×. The chip's data sheet has not been checked for this one, so the last
+  column is only what might be possible.
+
+What it costs, in Vivado by itself without the rest of the system (`tools/fpga-kv.sh`):
+
+| Operations | Lines of the list | LUT | Flip-flops | Highest clock |
+| --- | --- | --- | --- | --- |
+| 8 | 4 | 12,281 | 4,025 | 64 MHz |
+| 16 | 8 | 14,967 (+22%) | 4,604 | 53 MHz |
+| 32 | 8 | 18,836 (+53%) | 5,748 | 51 MHz |
+
+- **16 is the better size here:** 22% more LUTs for 18–35% more speed; 32 takes 53% more
+  LUTs for almost the same speed.
+- **The clock is the risk.** The board runs at 50 MHz. The bitstream with two cores had
+  only 0.11 ns left with 8 operations, so 16 may not fit beside them as it is. The slowest
+  path goes from an operation's address to the data of the request in one cycle; a
+  register in it would help, at the price of a cycle for each access.
+- None of this has run on the board yet.
+
 ### How it was checked
 - `tools/test-kv-board.py`: random operations one by one and in batches against a plain
-  key-value model, with models of LiteDRAM's ports and of the lists' memory, in 12
-  configurations; all 23 planted faults are noticed.
+  key-value model, with models of LiteDRAM's ports and of the lists' memory, in 17
+  configurations with 8, 16 and 32 operations at once; all 25 planted faults are noticed.
+- In the simulations with 16 and 32 operations every result was compared with the host's.
 - On the board all 12 checksums equal the host's beside both cores. A long run of S2 alone
   (`kvstore -s 15 20`), about 72 million operations on each, also gave the host's checksums.
 - With two cores: all 24 checksums (one and two cores) equal the host's, also in a long
@@ -571,7 +623,8 @@ one set in use every simulation takes the same cycles as before.
   for the table's contents, but a driver that hides them has not been written.
 - 32-bit keys and values, a table of fixed size, one program at a time.
 
-Raw data: `results/board-kv.txt`, two cores `results/board-kv2.txt`.
+Raw data: `results/board-kv.txt`, two cores `results/board-kv2.txt`, more operations at
+once `results/sim-kv-board.txt`.
 
 ## The wrong GETs
 
@@ -644,7 +697,9 @@ What is needed outside this repository:
 | Step | Command | Time |
 | --- | --- | --- |
 | Simulation of the board walker, including 29 planted faults | `tools/test-walker-board.py` | 2 minutes |
-| Simulation of S2 for the board, including 23 planted faults | `tools/test-kv-board.py` | half a minute |
+| Simulation of S2 for the board, including 25 planted faults | `tools/test-kv-board.py` | half a minute |
+| Simulation of S2 with 8, 16 and 32 operations at once on LiteDRAM's controller | `tools/sweep-kv-board.py`, with `--rfc` and `--rfc --rrd` for shorter waits | 1.5 minutes each |
+| Size and clock of the same | `tools/fpga-kv.sh` | 23 minutes |
 | Bitstream | `tools/rocket-soc.sh` | ±14 minutes |
 | NaxRiscv bitstream | `CPU=naxriscv SOC=nax tools/rocket-soc.sh`; 8 misses: `SOC=nax8` and `CPU_ARGS="--scala-file gen.scala --scala-file $PWD/fpga/rocket/nax-refill8.scala"` | ±10 minutes |
 | Simulation of NaxRiscv with its DMA port | `SOC=nax tools/test-nax-dma.sh` | half a minute |

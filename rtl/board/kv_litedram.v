@@ -24,11 +24,12 @@ module kv_litedram #(
     parameter [31:0] BASE = 32'h80000000,
     parameter AW = 25,                     // native port address bits (16-byte units)
     parameter BANK_LSB = 7,                // lowest of the 3 bank bits in it
-    parameter C = 8,                       // operations walked at once (16 at most)
+    parameter C = 8,                       // operations walked at once (32 at most)
     parameter CW = 3,                      // log2(C)
     parameter FS = 1024,                   // freed nodes kept for reuse
     parameter FSW = 10,                    // log2(FS)
-    parameter QA = 4                       // log2(requests waiting for each bank)
+    parameter QA = 4,                      // log2(requests waiting for each bank)
+    parameter NLW = 2                      // log2(lines of the operation list in flight)
 ) (
     input  wire          clk,
     input  wire          rst,
@@ -57,11 +58,11 @@ module kv_litedram #(
     output reg           ar_valid,
     input  wire          ar_ready,
     output reg  [31:0]   ar_addr,
-    output reg  [1:0]    ar_id,
+    output reg  [NLW-1:0] ar_id,
     input  wire          r_valid,
     output wire          r_ready,
     input  wire [63:0]   r_data,
-    input  wire [1:0]    r_id,
+    input  wire [NLW-1:0] r_id,
     output reg           aw_valid,
     input  wire          aw_ready,
     output reg  [31:0]   aw_addr,
@@ -73,6 +74,8 @@ module kv_litedram #(
     input  wire          b_valid,
     output wire          b_ready
 );
+    localparam NL = 1 << NLW;
+    localparam IW = C + NL > 32 ? 6 : 5;   // bits of a slot: C operations and NL lines of the list
     // ------------------------------------------------ walker
     wire         mm_en, mm_wait;
     wire [31:0]  mm_rdata;
@@ -80,14 +83,14 @@ module kv_litedram #(
     wire [31:0]  d_addr;
     wire [511:0] d_wdata;
     wire [15:0]  d_wmask;
-    wire [5:0]   d_id;
+    wire [IW:0]  d_id;
     wire [1:0]   d_beat;
     reg          d_rvalid;
-    reg  [5:0]   d_rid;
+    reg  [IW:0]  d_rid;
     reg  [511:0] d_rdata;
     wire [7:0]   off = {wb_adr[5:0], 2'b00};
     wire         mine = off < 8'h50;
-    kv_walker #(.C(C), .CW(CW), .FS(FS), .FSW(FSW)) u_kv (
+    kv_walker #(.C(C), .CW(CW), .IW(IW), .NL(NL), .FS(FS), .FSW(FSW), .OQ(C > 16 ? 128 : 64), .OQW(C > 16 ? 7 : 6)) u_kv (
         .clk(clk), .rst(rst),
         .mm_en(mm_en), .mm_we(wb_we), .mm_addr(off), .mm_wdata(wb_dat_w),
         .mm_rdata(mm_rdata), .mm_wait(mm_wait),
@@ -126,34 +129,35 @@ module kv_litedram #(
     wire         t_push = d_req && !d_nc && room[ubank];
     wire [7:0]   issue = cmd_valid & cmd_ready & ~cmd_we;       // reads
     wire [7:0]   back = rdata_valid;                            // one bit at most
-    wire [55:0]  back_tag;
+    localparam   TW = IW + 2;                                   // {slot, beat}
+    wire [8*TW-1:0] back_tag;
     assign rdata_ready = 8'hff;
     genvar g;
     generate
         for (g = 0; g < 8; g = g + 1) begin : bank
             // {write, slot, beat of the line, address without the bank}
-            reg [7+AW-BB:0] q [0:D-1];
+            reg [TW+AW-BB:0] q [0:D-1];
             reg [143:0]     wq [0:D-1];    // {mask, data} of the writes
-            reg [6:0]       tq [0:31];     // {slot, beat} of the reads on their way
+            reg [TW-1:0]    tq [0:31];     // {slot, beat} of the reads on their way
             reg [QA:0]      q_h, q_t, w_h, w_t;
             reg [5:0]       t_h, t_t;
             reg             v;
-            reg [7+AW-BB:0] c;             // the command at the port
+            reg [TW+AW-BB:0] c;            // the command at the port
             wire [QA:0]     q_n = q_t - q_h, w_n = w_t - w_h;
             wire            push = t_push && ubank == g;
             wire            pop = q_h != q_t && (!v || cmd_ready[g]);
             assign room[g] = !q_n[QA] && !w_n[QA];
             assign cmd_valid[g] = v;
-            assign cmd_we[g] = c[7+AW-BB];
+            assign cmd_we[g] = c[TW+AW-BB];
             assign cmd_addr[g*AW +: AW] = {c[AW-BB-1:BANK_LSB], g[BB-1:0], c[BANK_LSB-1:0]};
             assign wdata_valid[g] = w_h != w_t;
             assign {wdata_we[g*16 +: 16], wdata_data[g*128 +: 128]} = wq[w_h[QA-1:0]];
-            assign back_tag[g*7 +: 7] = tq[t_h[4:0]];
+            assign back_tag[g*TW +: TW] = tq[t_h[4:0]];
             always @(posedge clk) begin
-                if (push) q[q_t[QA-1:0]] <= {d_we, d_id[4:0], d_beat, unit[AW-1:BANK_LSB+BB], unit[BANK_LSB-1:0]};
+                if (push) q[q_t[QA-1:0]] <= {d_we, d_id[IW-1:0], d_beat, unit[AW-1:BANK_LSB+BB], unit[BANK_LSB-1:0]};
                 if (push && d_we) wq[w_t[QA-1:0]] <= {b_mask, d_wdata[d_beat * 128 +: 128]};
                 if (pop) c <= q[q_h[QA-1:0]];
-                if (issue[g]) tq[t_t[4:0]] <= c[6+AW-BB -: 7];
+                if (issue[g]) tq[t_t[4:0]] <= c[TW-1+AW-BB -: TW];
                 if (rst) begin
                     q_h <= 0; q_t <= 0; w_h <= 0; w_t <= 0; t_h <= 0; t_t <= 0; v <= 1'b0;
                 end else begin
@@ -170,14 +174,14 @@ module kv_litedram #(
     endgenerate
     wire [3:0]   w_mask = d_wmask[d_beat * 4 +: 4];
     wire [15:0]  b_mask = {{4{w_mask[3]}}, {4{w_mask[2]}}, {4{w_mask[1]}}, {4{w_mask[0]}}};
-    reg [6:0]    bt;
+    reg [TW-1:0] bt;
     reg [3:0]    n_issue;
     integer      k;
     always @(*) begin
-        bt = 7'd0;
+        bt = {TW{1'b0}};
         n_issue = 4'd0;
         for (k = 0; k < 8; k = k + 1) begin
-            if (back[k]) bt = bt | back_tag[k*7 +: 7];
+            if (back[k]) bt = bt | back_tag[k*TW +: TW];
             n_issue = n_issue + issue[k];
         end
     end
@@ -186,35 +190,39 @@ module kv_litedram #(
         else in_flight <= in_flight + n_issue - (back != 0);
 
     // ------------------------------------------------ the operation list: lines read
-    wire [4:0]   l_slot = d_id[4:0] - C;                        // 0..3
+    wire [IW-1:0] l_slot = d_id[IW-1:0] - C;       // 0 .. NL - 1
     wire         ar_room = !ar_valid || ar_ready;
     always @(posedge clk) begin
         if (rst) ar_valid <= 1'b0;
         else if (ar_room) ar_valid <= d_req && d_nc && !d_we;
         if (ar_room) begin
             ar_addr <= d_addr;
-            ar_id <= l_slot[1:0];
+            ar_id <= l_slot[NLW-1:0];
         end
     end
     // beats come in any order between lines, in order within one
     assign r_ready = 1'b1;
-    reg [2:0]    l_n [0:3];
-    reg [3:0]    l_full;
-    reg [1:0]    l_go;                     // a full line
+    reg [2:0]    l_n [0:NL-1];
+    reg [NL-1:0] l_full;
+    reg [NLW-1:0] l_go;                    // a full line
     wire         l_send = l_full != 0 && back == 0;             // the banks' answers go first
-    always @(*) l_go = l_full[0] ? 2'd0 : l_full[1] ? 2'd1 : l_full[2] ? 2'd2 : 2'd3;
+    integer      z;
+    always @(*) begin
+        l_go = {NLW{1'b0}};
+        for (z = NL - 1; z >= 0; z = z - 1) if (l_full[z]) l_go = z;
+    end
     wire [511:0] l_line;
     generate
         for (g = 0; g < 8; g = g + 1) begin : col
-            reg [63:0] m [0:3];
+            reg [63:0] m [0:NL-1];
             assign l_line[g*64 +: 64] = m[l_go];
             always @(posedge clk) if (r_valid && l_n[r_id] == g) m[r_id] <= r_data;
         end
     endgenerate
     always @(posedge clk) begin
         if (rst) begin
-            l_full <= 4'd0;
-            for (k = 0; k < 4; k = k + 1) l_n[k] <= 3'd0;
+            l_full <= {NL{1'b0}};
+            for (k = 0; k < NL; k = k + 1) l_n[k] <= 3'd0;
         end else begin
             if (l_send) l_full[l_go] <= 1'b0;
             if (r_valid) begin
@@ -223,7 +231,7 @@ module kv_litedram #(
             end
         end
         d_rvalid <= !rst && (back != 0 || l_send);
-        d_rid <= back != 0 ? {1'b1, bt[6:2]} : 6'd32 + C + l_go;
+        d_rid <= back != 0 ? {1'b1, bt[TW-1:2]} : (1 << IW) + C + l_go;
         d_rdata <= back != 0 ? {384'd0, rdata_data} << (bt[1:0] * 128) : l_line;
     end
 

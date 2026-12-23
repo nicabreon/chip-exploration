@@ -3,8 +3,8 @@
 # Simulates the board's S2 walker (rtl/board/kv_litedram.v with
 # rtl/ref/kv_walker.v) in tb/tb_kv_litedram.v: random GETs, PUTs and DELETEs,
 # one by one and in batches, against a plain key-value store, with models of
-# LiteDRAM's eight ports and of the AXI memory of the lists; 8 and 16
-# contexts, short and long bank queues, few and many buckets, a table that
+# LiteDRAM's eight ports and of the AXI memory of the lists; 8, 16 and 32
+# contexts, 4 and 8 lines of the lists in flight, short and long bank queues, few and many buckets, a table that
 # fills up. Then plants one fault at a time in the RTL and requires that the
 # testbench notices each. All runs at once, under half a minute.
 import os, subprocess, sys
@@ -12,11 +12,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 B, K = "rtl/board/kv_litedram.v", "rtl/ref/kv_walker.v"
-C16, SMALL, FULL = ["C=16", "CW=4"], ["QA=1"], ["FS=4", "FSW=2"]
+C16, C32, SMALL, FULL = ["C=16", "CW=4"], ["C=32", "CW=5", "NLW=3"], ["QA=1"], ["FS=4", "FSW=2"]
 GOOD = [("seed %d" % s, [], s) for s in range(1, 7)] + [
     ("16 contexts", C16, 7), ("16 contexts, 8 buckets", C16 + ["NB=8", "KEYS=60"], 8),
     ("queues of 2", SMALL, 9), ("queues of 2, 16 contexts", SMALL + C16, 10),
-    ("4 buckets", ["NB=4", "KEYS=48"], 11), ("full table", FULL, 12)]
+    ("4 buckets", ["NB=4", "KEYS=48"], 11), ("full table", FULL, 12),
+    ("16 contexts, 8 lines", C16 + ["NLW=3"], 13), ("32 contexts", C32, 14), ("32 contexts, 8 buckets", C32 + ["NB=8", "KEYS=60"], 15),
+    ("queues of 2, 32 contexts", SMALL + C32, 16), ("32 contexts, full table", C32 + FULL, 17)]
 FAULTS = [   # name, file, text, its replacement, parameters
     ("bridge: a full bank queue takes more", B, "assign room[g] = !q_n[QA] && !w_n[QA];", "assign room[g] = 1'b1;", SMALL + C16),
     ("bridge: write data late", B, "assign wdata_valid[g] = w_h != w_t;", "reg [5:0] late; always @(posedge clk) late <= {late, w_h != w_t}; assign wdata_valid[g] = late[5] && w_h != w_t;", []),
@@ -40,6 +42,8 @@ FAULTS = [   # name, file, text, its replacement, parameters
     ("walker: second request of a row lost", K, "wire          o_pop = oq_any && o_go && h_v == o_pick;", "wire          o_pop = oq_any && o_go;", C16),
     ("walker: a full table inserts", K, "wire          a_full = !fs_any && next_new >= cfg_limit;", "wire          a_full = 1'b0;", FULL),
     ("walker: a full stack takes more", K, "if (fs_n == FS) forgotten", "if (1'b0) forgotten", FULL),
+    ("bridge: slots of 32 at most", B, "localparam IW = C + NL > 32 ? 6 : 5;", "localparam IW = 5;", C32),
+    ("lists: 4 lines at most", B, "ar_id <= l_slot[NLW-1:0];", "ar_id <= l_slot[1:0];", C32),
     ("walker: hash without its second xor", K, "hb2 = y ^ (y >> 11);", "hb2 = y;", []),
 ]
 OUT = "target/tb"
